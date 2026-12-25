@@ -58,6 +58,7 @@ namespace XPerienceME
             color["recent"] = Page + "G#6FA3F2,#2456B8;O 33 34 11;S#FFFFFF,2.4;F-;L 33 27.5 33 34 38 36.5;";
             color["fonts"] = Page + "S#2C6BE0,3.6;F-;L 15 37 23.5 16 32 37;L 18.4 30 28.8 30;";
             color["tasks"] = Page + "G#FFB13C,#E98B14;O 33 34 11;S#FFFFFF,2.4;F-;L 33 27.5 33 34 28.5 37;";
+            color["logon"] = "G#4C8DF0,#1D4FB4;R 3 6 42 31 5;F#FFFFFF;O 24 17 5;D 15 24 18 18 180 180;F#9AA7BD;R 17 39 14 3 1.5;";
             color["user"] = "G#6FA3F2,#2456B8;R 3 3 42 42 6;F#FFFFFF;O 24 18.5 8;D 9 29 30 32 180 180;";
             color["programs"] = "G#5FC25A,#36872F;R 5 5 17 17 3;G#6FA3F2,#2456B8;R 26 5 17 17 3;G#FFCB55,#EFA522;R 5 26 17 17 3;G#F08A5D,#D3512A;R 26 26 17 17 3;";
             color["display"] = Screen + "F#8795B0;R 19 35 10 4 0;R 13 39 22 3 1.5;G#5FC25A,#36872F;P 7 32 7 26 17 20 28 27 41 22 41 32;F#FFFFFF;O 33 16 3;";

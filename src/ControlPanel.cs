@@ -45,7 +45,7 @@ namespace XPerienceME
         static List<KeyValuePair<string, string[]>> BuildIndex()
         {
             List<KeyValuePair<string, string[]>> l = new List<KeyValuePair<string, string[]>>(); string[] a = {
-                "personalise|Personalise|palette|Colours, dark mode, fonts, icons", "taskbar|Taskbar|taskbar|Position, size, tray, clock", "start|Start Menu|start|Size, pinned programs, links", "desktop|Desktop|desktop|Wallpaper and icons", "explorer|Files and Folders|folder|Views, hidden files, menus", "shell|Shell|gear|Startup, shortcuts, backup, uninstall",
+                "personalise|Personalise|palette|Colours, dark mode, fonts, icons", "taskbar|Taskbar|taskbar|Position, size, tray, clock", "start|Start Menu|start|Size, pinned programs, links", "desktop|Desktop|desktop|Wallpaper and icons", "explorer|Files and Folders|folder|Views, hidden files, menus", "screens|Logon and Boot|logon|The screens before your desktop", "shell|Shell|gear|Startup, shortcuts, backup, uninstall",
                 "display|Display|display|Resolution, screen saver, effects", "sound|Sound|sound|Volume and sound schemes", "mouse|Mouse|mouse|Speed, buttons, double-click", "keyboard|Keyboard|keyboard|Repeat rate and delay", "programs|Add or Remove Programs|programs|Uninstall or change programs", "datetime|Date and Time|clock|Clock, time zone, region", "system|System|system|Computer details and tools", "all|All Control Panel Items|control|Every Windows control panel" };
             foreach (string s in a) { string[] f = s.Split('|'); l.Add(new KeyValuePair<string, string[]>(f[0], new string[] { f[1], f[2], f[3] })); } return l;
         }
@@ -68,7 +68,7 @@ namespace XPerienceME
         public void Go(string id)
         {
             Point keep = id == current && page is SettingsPage ? ((SettingsPage)page).AutoScrollPosition : Point.Empty; current = id; foreach (NavItem n in nav) { n.On = n.Id == id; n.Invalidate(); } Control old = page; body.SuspendLayout();
-            switch (id) { case "home": page = Home(); break; case "personalise": page = Personalise(); break; case "taskbar": page = TaskbarPage(); break; case "start": page = StartPage(); break; case "desktop": page = DesktopPage(); break; case "explorer": page = ExplorerPage(); break; case "shell": page = ShellPage(); break; case "display": page = DisplayPage(); break; case "sound": page = SoundPage(); break; case "mouse": page = MousePage(); break; case "keyboard": page = KeyboardPage(); break; case "programs": page = Programs(); break; case "datetime": page = DatePage(); break; case "system": page = SystemPage(); break; default: page = AllItems(); break; }
+            switch (id) { case "home": page = Home(); break; case "personalise": page = Personalise(); break; case "taskbar": page = TaskbarPage(); break; case "start": page = StartPage(); break; case "desktop": page = DesktopPage(); break; case "explorer": page = ExplorerPage(); break; case "screens": page = ScreensPage(); break; case "shell": page = ShellPage(); break; case "display": page = DisplayPage(); break; case "sound": page = SoundPage(); break; case "mouse": page = MousePage(); break; case "keyboard": page = KeyboardPage(); break; case "programs": page = Programs(); break; case "datetime": page = DatePage(); break; case "system": page = SystemPage(); break; default: page = AllItems(); break; }
             page.Dock = DockStyle.Fill; body.Controls.Add(page); page.BringToFront(); if (old != null) { body.Controls.Remove(old); BeginInvokeDispose(old); } body.ResumeLayout(true); if (keep != Point.Empty) ((SettingsPage)page).AutoScrollPosition = new Point(-keep.X, -keep.Y);
         }
         void BeginInvokeDispose(Control c) { if (IsHandleCreated) BeginInvoke(new MethodInvoker(c.Dispose)); else c.Dispose(); } // the old page may be running the click that replaced it
@@ -76,7 +76,7 @@ namespace XPerienceME
         Control Home()
         {
             ItemView v = new ItemView(); v.Mode = ViewMode.Tiles; v.IconSize = 48; v.SingleClick = true; v.MultiSelect = false; v.AllowDrop = false; List<ViewItem> l = new List<ViewItem>(); int n = 0;
-            foreach (KeyValuePair<string, string[]> k in Index) { ViewItem i = new ViewItem(); i.Name = k.Value[0]; i.Detail = k.Value[2]; i.Icon = k.Value[1]; i.Tag = k.Key; i.Group = n++ < 6 ? "Make it yours" : "Windows settings"; l.Add(i); }
+            foreach (KeyValuePair<string, string[]> k in Index) { ViewItem i = new ViewItem(); i.Name = k.Value[0]; i.Detail = k.Value[2]; i.Icon = k.Value[1]; i.Tag = k.Key; i.Group = n++ < 7 ? "Make it yours" : "Windows settings"; l.Add(i); }
             string[] more = { "Printers and Faxes|printers|Printers|Add and manage printers", "Network Connections|connect|Connections|Connections and adapters", "Scheduled Tasks|tasks|Tasks|Run programs on a schedule", "Administrative Tools|admin|AdminTools|Services, events, disks" }; foreach (string s in more) { string[] f = s.Split('|'); ViewItem i = new ViewItem(); i.Name = f[0]; i.Icon = f[1]; i.Detail = f[3]; i.Tag = Places.Find(f[2]); i.Group = "Folders"; l.Add(i); }
             v.OnTheme(); v.BackColor = Theme.Back; v.SetItems(l, false); v.Activated += delegate(ViewItem i) { Places.Place p = i.Tag as Places.Place; if (p != null) Places.Open(p, this); else Go((string)i.Tag); }; return v;
         }
@@ -137,6 +137,18 @@ namespace XPerienceME
         {
             SettingsPage p = new SettingsPage(); p.Title("Files and Folders", null); p.Check("Hidden files", null, Settings.ShowHidden, delegate(bool v) { Settings.ShowHidden = v; }); p.Check("Protected system files", "Showing these makes it easier to break Windows by accident", Settings.ShowSystemFiles, delegate(bool v) { Settings.ShowSystemFiles = v; }); p.Check("File extensions", null, Settings.ShowExtensions, delegate(bool v) { Settings.ShowExtensions = v; }); p.Check("Picture thumbnails", null, Settings.ShowThumbnails, delegate(bool v) { Settings.ShowThumbnails = v; }); p.Check("Open items with a single click", null, Settings.SingleClick, delegate(bool v) { Settings.SingleClick = v; }); p.Check("Task pane", null, Settings.ExplorerPane, delegate(bool v) { Settings.ExplorerPane = v; }); p.Check("Folder tree", null, Settings.ExplorerFolders, delegate(bool v) { Settings.ExplorerFolders = v; }); p.Check("Always use the full Windows right-click menu", "Holding Shift does the same once", Settings.ClassicContextMenu, delegate(bool v) { Settings.ClassicContextMenu = v; }); p.Check("Ask before moving items to the Recycle Bin", null, Settings.ConfirmDelete, delegate(bool v) { Settings.ConfirmDelete = v; });
             Toggle t = new Toggle(Setup.IsFileManager); t.Changed += delegate { Setup.SetFileManager(t.Checked); }; p.Row("Open folders from other programs here", "Makes XPerienceME the default folder program for your account", t); return p;
+        }
+        Control ScreensPage()
+        {
+            SettingsPage p = new SettingsPage(); p.Title("Logon and Boot", "These change for every account on this PC and need an administrator."); bool logon = Screens.LogonOn, boot = Screens.BootOn;
+            p.Section("Logon screen"); Toggle a = new Toggle(logon); a.Changed += delegate { Change(a.Checked ? new MethodInvoker(Screens.EnableLogon) : Screens.DisableLogon); }; p.Row("Modern logon screen", "Shown at the next logon", a);
+            p.Link("Match my wallpaper and colours", "Uses your current wallpaper, accent colour and screen size", logon ? "Update" : "Turn on", delegate { Change(Screens.EnableLogon); });
+            p.Section("Boot screen"); Toggle b = new Toggle(boot); b.Changed += delegate { Change(b.Checked ? new MethodInvoker(Screens.EnableBoot) : Screens.DisableBoot); }; p.Row("Modern boot screen", "Adds an entry to the boot menu and keeps the original one, shown for 3 seconds", b); return p;
+        }
+        void Change(MethodInvoker m)
+        {
+            string err = null; Cursor = Cursors.WaitCursor; try { m(); } catch (UnauthorizedAccessException) { err = "This needs an administrator account."; } catch (System.Security.SecurityException) { err = "This needs an administrator account."; } catch (IOException e) { err = e.Message; }
+            Cursor = Cursors.Default; if (err != null) Msg.Show(this, "Logon and Boot", err, "error"); Defer("screens");
         }
         Control ShellPage()
         {

@@ -7,7 +7,7 @@ $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 $opts = @('/nologo', '/noconfig', '/target:winexe', '/platform:x86', '/optimize+', '/warn:4', '/codepage:65001', "/out:$dist\XPerienceME.exe", "/win32manifest:$root\src\app.manifest",
     '/r:System.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll')
-$opts += "/win32icon:$root\assets\XPerienceME.ico", "/resource:$root\assets\logo-128.png,logo.png"
+$opts += "/win32icon:$root\assets\XPerienceME.ico", "/resource:$root\assets\logo-128.png,logo.png", "/resource:$root\assets\logon.ui,logon.ui"
 & $csc $opts "$root\src\*.cs"
 if ($LASTEXITCODE -ne 0) { throw "Compile failed ($LASTEXITCODE)" }
 foreach ($f in 'README.md', 'LICENSE', 'install.cmd') { if (Test-Path "$root\$f") { Copy-Item "$root\$f" $dist -Force } }

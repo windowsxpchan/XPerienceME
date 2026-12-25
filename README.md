@@ -11,7 +11,7 @@
 
 XPerienceME replaces the Windows XP shell (`explorer.exe`) with a redesigned one written in C#: taskbar, Start menu, desktop, file explorer, Run dialog and Control Panel. It is a single program with no dependencies beyond .NET 2.0.
 
-> **Alpha.** Tested on a clean Windows XP SP3 virtual machine: install, update, crash recovery, Shift rescue and removal all work. Real hardware, several monitors and XP SP2 are untested, so try it in a virtual machine first.
+> **Alpha.** Tested on a clean Windows XP SP3 virtual machine: install, update, crash recovery, Shift rescue, logon and boot screens, and removal all work. Real hardware, several monitors and XP SP2 are untested, so try it in a virtual machine first.
 
 ## What you get
 
@@ -23,9 +23,13 @@ XPerienceME replaces the Windows XP shell (`explorer.exe`) with a redesigned one
 | **File explorer** | Icons, tiles, list, details and thumbnails, task pane, folder tree, search |
 | **Control Panel** | Rebuilt pages for common settings, plus every original control panel |
 | **Dialogs** | Run (shares XP's history), Turn Off, Log Off, notifications instead of balloons |
+| **Logon screen** | Centred account tiles over your blurred wallpaper, in your accent colour |
+| **Boot screen** | New picture and progress bar |
 | **Themes** | Seven built in, dark mode, any accent colour, fonts, corner roundness, custom icon packs |
 
 <p align="center"><img src="docs/xp-start.png" width="80%" alt="Start menu and file explorer on Windows XP"></p>
+
+<p align="center"><img src="docs/boot.png" width="49%" alt="Boot screen"> <img src="docs/logon.png" width="49%" alt="Logon screen"></p>
 
 <p align="center"><img src="docs/control-panel.png" width="49%" alt="Control Panel"> <img src="docs/dark.png" width="49%" alt="Dark theme settings"></p>
 
@@ -50,11 +54,19 @@ To update, run the new `install.cmd` and choose **Update**.
 
 Setup changes the shell for your account only. Windows Explorer stays installed and no system file is modified.
 
+### Logon and boot screens
+
+These apply to every account, and you can turn each one on or off in Control Panel > Logon and Boot. XPerienceME copies `logonui.exe` and the kernel on your own PC, changes only the copies' pictures and layout, and points Windows at them with the `UIHost` value and an extra `boot.ini` entry. The original entry stays in the boot menu, which shows for 3 seconds.
+
+The classic logon box (used on domains) and the Turn Off dialog on the logon screen keep their XP look. If a Windows update replaces the kernel, turn the boot screen off and on again to rebuild its copy.
+
 ### If something goes wrong
 
 - Hold **Shift** from the moment you log on until Explorer appears, to start Windows Explorer instead.
 - Three crashes within a minute start Windows Explorer automatically.
 - Press **Ctrl+Alt+Del**, choose File > New Task and run `C:\WINDOWS\XPerienceME\XPerienceME.exe /disable`.
+- If Windows doesn't start, choose the original entry in the boot menu.
+- `C:\WINDOWS\XPerienceME\XPerienceME.exe /screens off` puts both original screens back.
 - The log is in `%APPDATA%\XPerienceME\log.txt`.
 
 ## Customise
