@@ -181,9 +181,10 @@ namespace XPerienceME
         public static IntPtr Pidl(string path)
         {
             if (path == Places.Computer) path = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
-            IntPtr p; uint a; if (Native.SHParseDisplayName(path, IntPtr.Zero, out p, 0, out a) == 0 && p != IntPtr.Zero) return p;
+            IntPtr p; uint a;
             int csidl = path == Places.ControlRoot ? 3 : path == Places.Printers ? 4 : path == Places.RecycleBin ? 0xA : path == Places.Network ? 0x12 : path == Places.Connections ? 0x31 : -1; // some Windows versions only resolve these by number
-            return csidl >= 0 && Native.SHGetSpecialFolderLocation(IntPtr.Zero, csidl, out p) == 0 ? p : IntPtr.Zero;
+            if (csidl >= 0 && Native.SHGetSpecialFolderLocation(IntPtr.Zero, csidl, out p) == 0 && p != IntPtr.Zero) return p;
+            return Native.SHParseDisplayName(path, IntPtr.Zero, out p, 0, out a) == 0 ? p : IntPtr.Zero;
         }
         public static string PidlName(IntPtr pidl, int flags)
         {
