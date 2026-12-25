@@ -1,11 +1,12 @@
 # Builds XPerienceME and packs dist\ into XPerienceME.iso, the easiest way to get files into a Windows XP VM.
 # Put NetFx20SP2_x86.exe or dotnetfx35.exe in redist\ to include the .NET installer.
+param([switch]$NoDotNet)
 $ErrorActionPreference = 'Stop'
 & "$PSScriptRoot\build.ps1"
 $stage = Join-Path $env:TEMP ("xpme-" + [guid]::NewGuid()); New-Item -ItemType Directory $stage | Out-Null
 foreach ($f in 'XPerienceME.exe', 'install.cmd', 'README.md', 'LICENSE') { Copy-Item "$PSScriptRoot\dist\$f" $stage }
 $net = 'NetFx20SP2_x86.exe', 'dotnetfx35.exe' | ForEach-Object { "$PSScriptRoot\redist\$_" } | Where-Object { Test-Path $_ } | Select-Object -First 1
-if ($net) { Copy-Item $net $stage } else { Write-Warning '.NET installer not in redist\, so the ISO has no .NET' }
+if ($NoDotNet) { } elseif ($net) { Copy-Item $net $stage } else { Write-Warning '.NET installer not in redist\, so the ISO has no .NET' }
 $cp = New-Object CodeDom.Compiler.CompilerParameters; $cp.CompilerOptions = '/unsafe'
 Add-Type -CompilerParameters $cp -TypeDefinition @'
 public static class IsoOut { public static unsafe void Save(string path, object stream, int size, int count) {

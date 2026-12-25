@@ -74,14 +74,16 @@ namespace XPerienceME
             Controls.Add(box); box.Box.TextChanged += delegate { page = box.Text.Trim().Length > 0 ? Page.Search : Page.Home; scroll = 0; Build(); sel = page == Page.Search ? FirstLeft() : -1; Invalidate(); }; ProgramIndex.LoadUsage(); Restyle();
         }
         protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.ExStyle |= Native.WS_EX_TOOLWINDOW; p.ClassStyle |= 0x20000; return p; } }
+        static int WantHeight { get { return Math.Min(Settings.StartHeight, Screen.PrimaryScreen.WorkingArea.Height - 12); } }
+        public void Fit() { if (Height != WantHeight) Restyle(); }
         public void Restyle()
         {
-            Size = new Size(Settings.StartWidth, Math.Min(Settings.StartHeight, Screen.PrimaryScreen.WorkingArea.Height - 12)); BackColor = Theme.Surface; leftW = Width * 54 / 100; box.OnTheme(); box.SetBounds(12, Height - FootH + 12, leftW - 24, 30);
+            Size = new Size(Settings.StartWidth, WantHeight); BackColor = Theme.Surface; leftW = Width * 54 / 100; box.OnTheme(); box.SetBounds(12, Height - FootH + 12, leftW - 24, 30);
             Region old = Region; Region = Settings.CornerRadius == 0 ? null : new Region(Theme.Round(new RectangleF(0, 0, Width, Height), Settings.CornerRadius)); if (old != null) old.Dispose(); Build(); Invalidate();
         }
         public void Popup(Point at)
         {
-            page = Page.Home; scroll = 0; sel = -1; box.Text = ""; Location = at; ProgramIndex.Refresh(this, delegate { Seed(); Build(); Invalidate(); }); Build(); closing = false; if (Settings.Animations) Opacity = 0; else Opacity = 1; Show(); Native.ForceForeground(Handle); box.Box.Focus();
+            page = Page.Home; scroll = 0; sel = -1; box.Text = ""; Location = at; ProgramIndex.Refresh(this, delegate { Seed(); Build(); Invalidate(); }); Build(); closing = false; if (Settings.Animations) Opacity = 0; else Opacity = 1; Show(); Native.ForceForeground(Handle); box.Box.Focus(); if (!Visible) Log.Write("Start closed while opening");
             if (Settings.Animations) { System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 15; t.Tick += delegate { Opacity = Math.Min(1, Opacity + .25); if (Opacity >= 1) t.Dispose(); }; t.Start(); }
         }
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); ProgramIndex.Refresh(this, delegate { Seed(); Build(); }); }
@@ -140,7 +142,7 @@ namespace XPerienceME
             Graphics g = e.Graphics; g.Clear(Theme.Surface); using (SolidBrush b = new SolidBrush(Theme.Raised)) g.FillRectangle(b, leftW, HeadH, Width - leftW, Height);
             Rectangle hd = new Rectangle(0, 0, Width, HeadH); using (LinearGradientBrush b = new LinearGradientBrush(hd, Theme.Mix(Theme.Bar, Color.White, .12), Theme.Bar, 0f)) g.FillRectangle(b, hd);
             using (GraphicsPath p = Theme.Round(new RectangleF(12, 10, 44, 44), Theme.Radius(8))) { GraphicsState s = g.Save(); g.SetClip(p, CombineMode.Intersect); g.DrawImage(Face(), 12, 10, 44, 44); g.Restore(s); } Theme.Draw(g, Environment.UserName, Theme.Title, new Rectangle(66, 0, Width - 80, HeadH), Theme.BarText, Theme.Left);
-            Region clip = g.Clip; for (int i = 0; i < rows.Count; i++) { Row r = rows[i]; bool list = r.Left && !r.Footer; if (list) g.SetClip(listArea); PaintRow(g, r, i == sel); if (list) g.Clip = clip; }
+            Region clip = g.Clip; for (int i = 0; i < rows.Count; i++) { Row r = rows[i]; bool list = r.Left && !r.Footer; if (list) g.SetClip(listArea); Theme.ClipText = list; PaintRow(g, r, i == sel); Theme.ClipText = false; if (list) g.Clip = clip; }
             if (contentH > listArea.Height) { int th = Math.Max(30, listArea.Height * listArea.Height / contentH), ty = listArea.Y + (listArea.Height - th) * scroll / Math.Max(1, contentH - listArea.Height); Theme.Fill(g, Theme.Mix(Theme.Surface, Theme.Sub, .5), new Rectangle(leftW - 6, ty, 4, th), 2); }
             using (Pen p = new Pen(Theme.Border)) { g.DrawLine(p, 0, Height - FootH, Width, Height - FootH); g.DrawLine(p, 16, Height - FootH - 40, leftW - 16, Height - FootH - 40); } Theme.Stroke(g, Theme.Mix(Theme.Border, Theme.Bar, .5), ClientRectangle, Settings.CornerRadius);
         }

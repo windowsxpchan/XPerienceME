@@ -156,13 +156,26 @@ namespace XPerienceME
         }
     }
 
+    /// <summary>Draws its own prompt: XP's cue banner is unreliable.</summary>
+    internal class PromptBox : TextBox
+    {
+        public string Prompt = "";
+        public override Color BackColor { get { return Theme.Surface; } set { base.BackColor = value; } } // always matches the field around it
+        protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); if (TextLength < 2) Invalidate(); }
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == 0xF && TextLength == 0 && Prompt.Length > 0) using (Graphics g = Graphics.FromHwnd(Handle)) Theme.Draw(g, Prompt, Font, new Rectangle(2, 0, Width - 2, Height), Theme.Sub, Theme.Left);
+        }
+    }
+
     /// <summary>Text box with a rounded border and a prompt shown while empty.</summary>
     internal class TextField : Paintable
     {
-        public readonly TextBox Box = new TextBox(); public string Prompt = "", Glyph;
+        public readonly PromptBox Box = new PromptBox(); public string Glyph; public string Prompt { get { return Box.Prompt; } set { Box.Prompt = value; Box.Invalidate(); } }
         public TextField(string prompt, string glyph)
         {
-            Prompt = prompt; Glyph = glyph; Box.BorderStyle = BorderStyle.None; Controls.Add(Box); Height = 30; OnTheme();
+            Prompt = prompt; Glyph = glyph; Box.BorderStyle = BorderStyle.None;  Controls.Add(Box); Height = 30; OnTheme();
             Box.GotFocus += delegate { Invalidate(); }; Box.LostFocus += delegate { Invalidate(); }; Box.TextChanged += delegate { Invalidate(); };
         }
         public override string Text { get { return Box.Text; } set { Box.Text = value; } }
@@ -175,10 +188,6 @@ namespace XPerienceME
         {
             int rad = Theme.Radius(6); Theme.Fill(e.Graphics, Theme.Surface, ClientRectangle, rad); Theme.Stroke(e.Graphics, Box.Focused ? Theme.Accent : Theme.Border, ClientRectangle, rad);
             if (Glyph != null) Ico.DrawGlyph(e.Graphics, Glyph, new Rectangle(8, 0, 16, Height), 16, Theme.Sub);
-            // The prompt sits under the box, so the box is narrowed to its caret while empty.
-            bool empty = Box.TextLength == 0; int x = Glyph == null ? 9 : 30, full = Math.Max(10, Width - x - 9);
-            int want = empty ? 3 : full; if (Box.Width != want) Box.Width = want;
-            if (empty) Theme.Draw(e.Graphics, Prompt, Theme.Font, new Rectangle(x + 2, 0, full, Height), Theme.Sub, Theme.Left);
         }
     }
 
@@ -226,6 +235,12 @@ namespace XPerienceME
             Icon = Icon.FromHandle(h);
         }
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Shape(); }
+        protected override void OnLoad(EventArgs e)
+        {
+            Rectangle w = Screen.FromControl(this).WorkingArea; // small XP screens: never open larger than the space available
+            if (Resizable && Left > -4000 && (Width > w.Width || Height > w.Height)) { MinimumSize = new Size(Math.Min(MinimumSize.Width, w.Width), Math.Min(MinimumSize.Height, w.Height)); Size = new Size(Math.Min(Width, w.Width), Math.Min(Height, w.Height)); Location = new Point(w.X + (w.Width - Width) / 2, w.Y + (w.Height - Height) / 2); }
+            base.OnLoad(e);
+        }
         protected override void OnResize(EventArgs e) { base.OnResize(e); Shape(); }
         void Shape()
         {

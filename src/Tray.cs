@@ -68,6 +68,8 @@ namespace XPerienceME
                     return IntPtr.Zero;
                 }
                 if (m == Native.WM_SYSCOMMAND && ((int)w & 0xFFF0) == 0xF130) { bar.ToggleStart(); return IntPtr.Zero; }
+                if (m == Settings.ChangedMessage) { bar.Reload(); return IntPtr.Zero; } // broadcasts skip the taskbar form, which has a hidden owner
+                if (m == Native.WM_DEVICECHANGE) Devices.Changed((int)w, l);
             }
             catch (Exception e) { Log.Error("TrayHost", e); return IntPtr.Zero; } // never let one bad caller unwind into native code
             return Native.DefWindowProc(h, m, w, l);

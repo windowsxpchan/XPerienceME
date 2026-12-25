@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -18,7 +19,7 @@ namespace XPerienceME
 {
     internal static class Program
     {
-        public const int ExitRestart = 10, ExitExplorer = 20; static int exit; static Taskbar bar;
+        public const int ExitRestart = 10, ExitExplorer = 20, ExitDone = 30; static int exit; static Taskbar bar;
 
         [STAThread]
         static int Main(string[] a)
@@ -42,24 +43,28 @@ namespace XPerienceME
         /// </summary>
         static int Guard()
         {
-            if (Util.ShiftDown) { Log.Write("Shift held at logon: starting Windows Explorer"); StartExplorer(); return 0; } Queue<DateTime> falls = new Queue<DateTime>();
+            if (Util.ShiftDown) { Log.Write("Shift held at logon: starting Windows Explorer"); StartExplorer(); return 0; } Queue<DateTime> falls = new Queue<DateTime>(); bool first = true;
             while (true)
             {
-                int code; ProcessStartInfo i = new ProcessStartInfo(Application.ExecutablePath, "/shell"); i.UseShellExecute = false; using (Process p = Process.Start(i)) { Native.SetProcessWorkingSetSize(Native.GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1)); p.WaitForExit(); code = p.ExitCode; } Log.Write("Shell ended with code " + code);
-                if (code == 0) return 0; if (code == ExitExplorer) { StartExplorer(); return 0; } if (code == ExitRestart) continue;
+                int code; ProcessStartInfo i = new ProcessStartInfo(Application.ExecutablePath, "/shell"); i.UseShellExecute = false; using (Process p = Process.Start(i)) { Native.SetProcessWorkingSetSize(Native.GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1)); if (first && ShiftHeld(p)) { Log.Write("Shift held after logon: starting Windows Explorer"); try { p.Kill(); p.WaitForExit(5000); } catch (InvalidOperationException) { } StartExplorer(); return 0; } first = false; p.WaitForExit(); code = p.ExitCode; } Log.Write("Shell ended with code " + code);
+                if (code == ExitDone || Native.GetSystemMetrics(0x2000) != 0) return 0; /* logging off; anything else unexpected is a crash, even code 0 */ if (code == ExitExplorer) { StartExplorer(); return 0; } if (code == ExitRestart) continue;
                 falls.Enqueue(DateTime.Now); while (falls.Count > 0 && (DateTime.Now - falls.Peek()).TotalSeconds > 60) falls.Dequeue(); if (falls.Count >= 3) { StartExplorer(); MessageBox.Show("XPerienceME stopped three times in a minute, so Windows Explorer has been started instead.\n\nDetails: " + Log.FilePath, "XPerienceME", MessageBoxButtons.OK, MessageBoxIcon.Warning); return 1; }
             }
         }
+        // A key pressed on the Welcome screen only shows up here once it repeats, so watch for the first seconds.
+        static bool ShiftHeld(Process p) { int held = 0; for (int t = 0; t < 5000; t += 50) { if (p.WaitForExit(50)) return false; held = Util.ShiftDown ? held + 50 : 0; if (held >= 500) return true; } return false; }
         static void StartExplorer() { Process.Start(Path.Combine(Environment.GetEnvironmentVariable("SystemRoot"), "explorer.exe")); }
         public static void Leave(int code) { exit = code; if (bar != null) bar.Shutdown(); Application.Exit(); }
 
+        // Windows refuses an owned window, and ShowInTaskbar = false gives a form a hidden owner.
+        static void ClaimShell(Form desk) { Native.SetWindowLong(desk.Handle, -8, 0); if (!Native.SetShellWindow(desk.Handle)) Log.Write("SetShellWindow failed, error " + Marshal.GetLastWin32Error()); }
         static int RunShell()
         {
-            if (Native.GetShellWindow() != IntPtr.Zero || Native.FindWindow("Shell_TrayWnd", null) != IntPtr.Zero) { MessageBox.Show("Another shell is already running, so XPerienceME can't take over this session.\n\nUse Switch in Control Panel > Shell, then log off and on.", "XPerienceME"); return 0; }
+            if (Native.GetShellWindow() != IntPtr.Zero || Native.FindWindow("Shell_TrayWnd", null) != IntPtr.Zero) { MessageBox.Show("Another shell is already running, so XPerienceME can't take over this session.\n\nUse Switch in Control Panel > Shell, then log off and on.", "XPerienceME"); return ExitDone; }
             Log.Write("Shell starting, " + Environment.OSVersion + ", .NET " + Environment.Version); foreach (string n in new string[] { "msgina: ShellReadyEvent", "Global\\msgina: ShellReadyEvent" }) { IntPtr h = Native.OpenEvent(2, false, n); if (h != IntPtr.Zero) { Native.SetEvent(h); Native.CloseHandle(h); } } // lets the Welcome screen close
-            DesktopForm desk = new DesktopForm(); desk.Show(); if (!Native.SetShellWindow(desk.Handle)) Log.Write("SetShellWindow failed"); bar = new Taskbar(true); bar.Desktop = desk; Toast.Bar = bar; TrayHost tray = new TrayHost(bar); if (tray.Create()) { bar.Tray = tray; tray.Changed += delegate { bar.LayoutBar(); }; } else Log.Write("Tray host unavailable");
-            bar.Show(); bar.Place(); bar.UpdateWorkArea(); tray.Announce(); SystemEvents.SessionEnding += delegate { exit = 0; };
-            System.Windows.Forms.Timer late = new System.Windows.Forms.Timer(); late.Interval = 300; late.Tick += delegate { late.Dispose(); tray.StartServices(); try { Native.ShellDDEInit(true); } catch (EntryPointNotFoundException) { Log.Write("Shell DDE not available"); } if (Settings.RunStartupItems) Startup.Run(); }; late.Start();
+            DesktopForm desk = new DesktopForm(); desk.Show(); ClaimShell(desk); bar = new Taskbar(true); bar.Desktop = desk; Toast.Bar = bar; TrayHost tray = new TrayHost(bar); if (tray.Create()) { bar.Tray = tray; tray.Changed += delegate { bar.LayoutBar(); }; } else Log.Write("Tray host unavailable");
+            bar.Show(); bar.Place(); bar.UpdateWorkArea(); tray.Announce(); SystemEvents.SessionEnding += delegate { exit = ExitDone; };
+            System.Windows.Forms.Timer late = new System.Windows.Forms.Timer(); late.Interval = 300; late.Tick += delegate { late.Dispose(); tray.StartServices(); Devices.Watch(bar); try { Native.ShellDDEInit(true); } catch (EntryPointNotFoundException) { Log.Write("Shell DDE not available"); } if (Settings.RunStartupItems) Startup.Run(); }; late.Start();
             ApplicationContext ctx = new ApplicationContext(); Application.Run(ctx); return exit;
         }
     }
@@ -140,10 +145,10 @@ namespace XPerienceME
     {
         public SetupForm()
         {
-            Text = "XPerienceME Setup"; SetIcon("logo"); Resizable = false; ClientSize = new Size(520, 330); bool on = Setup.IsShell, there = File.Exists(Setup.ExePath); PictureBox p = new PictureBox(); p.Image = Ico.Get("logo", 72); p.SetBounds(26, 60, 72, 72); Controls.Add(p); TextLabel h = new TextLabel("XPerienceME"); h.Heading = true; h.SetBounds(116, 58, 380, 34); Controls.Add(h);
-            TextLabel t = new TextLabel(on ? "XPerienceME is your shell. You can switch back to Windows Explorer, or remove XPerienceME completely." : "Replaces the taskbar, Start menu, desktop, file explorer, Run and Control Panel for your account. Windows Explorer stays installed and other accounts don't change."); t.SetBounds(116, 94, 380, 66); Controls.Add(t);
+            Text = "XPerienceME Setup"; SetIcon("logo"); Resizable = false; ClientSize = new Size(520, 330); bool on = Setup.IsShell, there = File.Exists(Setup.ExePath), update = on && !Setup.InstalledHere; PictureBox p = new PictureBox(); p.Image = Ico.Get("logo", 72); p.SetBounds(26, 60, 72, 72); Controls.Add(p); TextLabel h = new TextLabel("XPerienceME"); h.Heading = true; h.SetBounds(116, 58, 380, 34); Controls.Add(h);
+            TextLabel t = new TextLabel(update ? "XPerienceME is already your shell. Update replaces it with this copy and keeps your settings." : on ? "XPerienceME is your shell. You can switch back to Windows Explorer, or remove XPerienceME completely." : "Replaces the taskbar, Start menu, desktop, file explorer, Run and Control Panel for your account. Windows Explorer stays installed and other accounts don't change."); t.SetBounds(116, 94, 380, 66); Controls.Add(t);
             TextLabel s = new TextLabel("If something goes wrong, hold Shift while logging on to start Windows Explorer instead."); s.Muted = true; s.SetBounds(116, 168, 380, 44); Controls.Add(s); int y = 270; FlatButton close = new FlatButton("Close", null, delegate { Close(); }); close.SetBounds(410, y, 84, 32); Controls.Add(close); CancelButton = close;
-            FlatButton go = new FlatButton(on ? "Switch back" : there ? "Install again" : "Install", null, delegate { Do(on ? new MethodInvoker(Setup.Disable) : delegate { Setup.Install(true); }, on ? "Windows Explorer will be your shell at the next logon." : "XPerienceME will be your shell at the next logon."); }); go.Primary = true; go.SetBounds(284, y, 118, 32); Controls.Add(go); if (there) { FlatButton rm = new FlatButton("Remove completely", "delete", delegate { if (Msg.Confirm(this, "Remove XPerienceME", "Remove XPerienceME and go back to Windows Explorer? Your settings folder is kept.", "Remove", true)) Do(Setup.Uninstall, "XPerienceME will be gone after you restart Windows."); }); rm.Location = new Point(26, y); Controls.Add(rm); } AcceptButton = go;
+            FlatButton go = new FlatButton(update ? "Update" : on ? "Switch back" : there ? "Install again" : "Install", null, delegate { Do(on && !update ? new MethodInvoker(Setup.Disable) : delegate { Setup.Install(true); }, update ? "The new version starts at the next logon." : on ? "Windows Explorer will be your shell at the next logon." : "XPerienceME will be your shell at the next logon."); }); go.Primary = true; go.SetBounds(284, y, 118, 32); Controls.Add(go); if (there) { FlatButton rm = new FlatButton("Remove completely", "delete", delegate { if (Msg.Confirm(this, "Remove XPerienceME", "Remove XPerienceME and go back to Windows Explorer? Your settings folder is kept.", "Remove", true)) Do(Setup.Uninstall, "XPerienceME will be gone after you restart Windows."); }); rm.Location = new Point(26, y); Controls.Add(rm); } AcceptButton = go;
         }
         void Do(MethodInvoker m, string done)
         {

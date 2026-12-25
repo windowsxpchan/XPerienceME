@@ -114,6 +114,9 @@ namespace XPerienceME
         [DllImport("user32")] public static extern bool BringWindowToTop(IntPtr h);
         [DllImport("user32")] public static extern IntPtr GetLastActivePopup(IntPtr h);
         [DllImport("user32")] public static extern bool AllowSetForegroundWindow(int pid);
+        [DllImport("kernel32")] public static extern int SetErrorMode(int m);
+        [DllImport("user32")] public static extern int GetSystemMetrics(int i);
+        [DllImport("user32")] public static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
         [DllImport("user32")] public static extern bool AttachThreadInput(int a, int b, bool f);
         [DllImport("kernel32")] public static extern int GetCurrentThreadId();
         [DllImport("user32")] public static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
@@ -129,7 +132,7 @@ namespace XPerienceME
         [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int RegisterWindowMessage(string s);
         [DllImport("user32")] public static extern bool RegisterShellHookWindow(IntPtr h);
         [DllImport("user32")] public static extern bool DeregisterShellHookWindow(IntPtr h);
-        [DllImport("user32")] public static extern bool SetShellWindow(IntPtr h);
+        [DllImport("user32", SetLastError = true)] public static extern bool SetShellWindow(IntPtr h);
         [DllImport("user32")] public static extern IntPtr GetShellWindow();
         [DllImport("user32")] public static extern bool SetTaskmanWindow(IntPtr h);
         [DllImport("user32")] public static extern bool RegisterHotKey(IntPtr h, int id, uint mod, uint vk);
@@ -205,11 +208,13 @@ namespace XPerienceME
         /// <summary>Activates a window even when another process owns the foreground.</summary>
         public static void ForceForeground(IntPtr h)
         {
-            int pid; IntPtr fg = GetForegroundWindow();
-            int other = fg == IntPtr.Zero ? 0 : GetWindowThreadProcessId(fg, out pid), me = GetCurrentThreadId();
-            bool attached = other != 0 && other != me && AttachThreadInput(me, other, true);
-            BringWindowToTop(h); SetForegroundWindow(h);
-            if (attached) AttachThreadInput(me, other, false);
+            // Joining input queues comes last: leaving one again can deactivate the window that was just activated.
+            BringWindowToTop(h); if (GetForegroundWindow() == h || (SetForegroundWindow(h) && GetForegroundWindow() == h)) return;
+            keybd_event(0xE8, 0, 0, IntPtr.Zero); keybd_event(0xE8, 0, 2, IntPtr.Zero); // an unassigned key: Windows lets the sender of the last input take the foreground
+            if (SetForegroundWindow(h) && GetForegroundWindow() == h) return;
+            int pid; IntPtr fg = GetForegroundWindow(); int other = fg == IntPtr.Zero ? 0 : GetWindowThreadProcessId(fg, out pid), me = GetCurrentThreadId();
+            if (other == 0 || other == me || !AttachThreadInput(me, other, true)) return;
+            SetForegroundWindow(h); AttachThreadInput(me, other, false); Log.Write("Foreground taken by attaching, now ours: " + (GetForegroundWindow() == h));
         }
 
         public static bool EnablePrivilege(string name)

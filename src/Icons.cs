@@ -139,6 +139,7 @@ namespace XPerienceME
             glyph["user"] = "O 12 8 4;A 4.5 14 15 15 180 180";
             glyph["add"] = "L 12 5 12 19;L 5 12 19 12";
             glyph["save"] = "R 4.5 5 15 14 2;L 12 8 12 15.5;L 8.5 12.5 12 16 15.5 12.5";
+            glyph["shortcut"] = "S*,2.6;L 6 18 17 7;L 8 6 18 6 18 16";
             glyph["props"] = "O 12 12 8;L 12 11 12 16;S-;F*;O 12 7.8 1.2";
             glyph["open"] = "R 4.5 6 15 13 1.5;L 4.5 10 19.5 10";
             glyph["eject"] = "P 5 13 12 5 19 13;L 5 18 19 18";
@@ -314,12 +315,12 @@ namespace XPerienceME
         public static Image ShellIcon(string path, IntPtr pidl, int size)
         {
             Native.SHFILEINFO fi = new Native.SHFILEINFO(); int cb = Marshal.SizeOf(typeof(Native.SHFILEINFO));
-            if (size > 32)
+            // Image lists give the icon without the big XP shortcut arrow; ItemView adds a small one.
             {
                 uint fl = 0x4000; // SHGFI_SYSICONINDEX
                 IntPtr ok = pidl != IntPtr.Zero ? Native.SHGetFileInfoPidl(pidl, 0, ref fi, cb, fl | 8) : Native.SHGetFileInfo(path, 0, ref fi, cb, fl);
                 Guid iid = new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950"); IntPtr list;
-                if (ok != IntPtr.Zero && Native.SHGetImageList(2, ref iid, out list) == 0)
+                if (ok != IntPtr.Zero && Native.SHGetImageList(size > 32 ? 2 : size > 16 ? 0 : 1, ref iid, out list) == 0)
                 {
                     Image i = FromHandle(Native.ImageList_GetIcon(list, fi.iIcon, 1), true);
                     if (i != null) return i;

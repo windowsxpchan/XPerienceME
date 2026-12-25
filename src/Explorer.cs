@@ -23,7 +23,7 @@ namespace XPerienceME
             {
                 Guid iid = typeof(IShellFolder).GUID; IntPtr p; if (desk.BindToObject(pidl, IntPtr.Zero, ref iid, out p) != 0) return false; folder = (IShellFolder)Marshal.GetObjectForIUnknown(p); Marshal.Release(p);
                 Guid vid = typeof(IShellView).GUID; if (folder.CreateViewObject(Handle, ref vid, out p) != 0) return false; view = (IShellView)Marshal.GetObjectForIUnknown(p); Marshal.Release(p);
-                FOLDERSETTINGS fs = new FOLDERSETTINGS(); fs.ViewMode = 6; fs.Flags = 0x2200; Native.RECT r = new Native.RECT(ClientRectangle); int hr = view.CreateViewWindow(IntPtr.Zero, ref fs, this, ref r, out hwnd); if (hr != 0) { Log.Write("CreateViewWindow 0x" + hr.ToString("X") + " " + path); view = null; return false; }
+                FOLDERSETTINGS fs = new FOLDERSETTINGS(); fs.ViewMode = 6; fs.Flags = 0x12200; /* no XP task pane: ours is beside it */ Native.RECT r = new Native.RECT(ClientRectangle); int hr = view.CreateViewWindow(IntPtr.Zero, ref fs, this, ref r, out hwnd); if (hr != 0) { Log.Write("CreateViewWindow 0x" + hr.ToString("X") + " " + path); view = null; return false; }
                 view.UIActivate(1); DisplayName = Shell.PidlName(pidl, 0); return true;
             }
             finally { if (folder != null) Marshal.ReleaseComObject(folder); Marshal.ReleaseComObject(desk); }
@@ -180,7 +180,7 @@ namespace XPerienceME
                 {
                     ViewItem i = new ViewItem(); i.Path = d.Name; i.IsDir = true; i.CanRename = false; i.Icon = Ico.ForDrive(d.Name); string kind = d.DriveType == DriveType.CDRom ? "CD Drive" : d.DriveType == DriveType.Network ? "Network Drive" : i.Icon == "floppy" ? "3½ Floppy" : d.DriveType == DriveType.Removable ? "Removable Disk" : "Local Disk", label = ""; long total = 0, free = 0;
                     if (i.Icon != "floppy") try { if (d.IsReady) { label = d.VolumeLabel; total = d.TotalSize; free = d.TotalFreeSpace; } } catch (IOException) { } catch (UnauthorizedAccessException) { }
-                    i.Name = (label.Length > 0 ? label : kind) + " (" + d.Name.TrimEnd('\\') + ")"; i.Detail = total > 0 ? Util.FormatSize(free) + " free of " + Util.FormatSize(total) : kind; if (total > 0) i.Fill = 1 - free / (double)total; i.Size = total; i.Cols = new string[] { total > 0 ? Util.FormatSize(total) : "", kind, "" }; List<ViewItem> to = d.DriveType == DriveType.Network ? net : d.DriveType == DriveType.Fixed ? hard : rem; i.Group = to == net ? "Network drives" : to == hard ? "Hard disk drives" : "Devices with removable storage"; to.Add(i);
+                    i.Name = (label.Length > 0 ? label : kind) + " (" + d.Name.TrimEnd('\\') + ")"; i.Detail = total > 0 ? Util.FormatSize(free) + " free of " + Util.FormatSize(total) : kind; if (total > 0 && d.DriveType != DriveType.CDRom) i.Fill = 1 - free / (double)total; i.Size = total; i.Cols = new string[] { total > 0 ? Util.FormatSize(total) : "", kind, "" }; List<ViewItem> to = d.DriveType == DriveType.Network ? net : d.DriveType == DriveType.Fixed ? hard : rem; i.Group = to == net ? "Network drives" : to == hard ? "Hard disk drives" : "Devices with removable storage"; to.Add(i);
                 }
                 l.AddRange(hard); l.AddRange(rem); l.AddRange(net); if (IsDisposed) return; BeginInvoke(new MethodInvoker(delegate { if (id != loadId || path != Places.Computer) return; if (view.Mode == ViewMode.Icons) { view.Mode = ViewMode.Tiles; view.IconSize = 48; } view.EmptyText = ""; view.SetItems(l, keep); Selected(); }));
             });

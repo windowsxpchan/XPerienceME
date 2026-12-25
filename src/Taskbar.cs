@@ -26,7 +26,7 @@ namespace XPerienceME
             foreach (int k in order) { if (Native.SendMessageTimeout(h, Native.WM_GETICON, new IntPtr(k), IntPtr.Zero, 2, 80, out r) == IntPtr.Zero) break; Image i = Ico.FromHandle(r, false); if (i != null) return i; }
             foreach (int k in size > 16 ? new int[] { -14, -34 } : new int[] { -34, -14 }) { Image i = Ico.FromHandle(Native.GetClassLong(h, k), false); if (i != null) return i; } return null;
         }
-        public static string AppOf(IntPtr h) { int pid; Native.GetWindowThreadProcessId(h, out pid); try { using (Process p = Process.GetProcessById(pid)) return p.ProcessName; } catch (ArgumentException) { return pid.ToString(); } catch (InvalidOperationException) { return pid.ToString(); } }
+        public static string AppOf(IntPtr h) { int pid; Native.GetWindowThreadProcessId(h, out pid); try { using (Process p = Process.GetProcessById(pid)) { if (p.ProcessName != "XPerienceME") return p.ProcessName; string t = Native.WindowText(h); return t == "Run" || t == "Control Panel" ? t : "Explorer"; } } catch (ArgumentException) { return pid.ToString(); } catch (InvalidOperationException) { return pid.ToString(); } }
         public static void Activate(IntPtr h) { if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 9); Native.ForceForeground(Native.GetLastActivePopup(h)); }
         public static void Close(IntPtr h) { Native.PostMessage(h, Native.WM_SYSCOMMAND, new IntPtr(0xF060), IntPtr.Zero); }
     }
@@ -83,6 +83,7 @@ namespace XPerienceME
             if (Vert) { x = EdgeIndex == 0 ? Home.Right + gap : Home.Left - z.Width - gap; y = anchor.Y; } else { x = anchor.X; y = EdgeIndex == 1 ? Home.Bottom + gap : Home.Top - z.Height - gap; }
             return new Point(Util.Clamp(x, s.X + gap, Math.Max(s.X + gap, s.Right - z.Width - gap)), Util.Clamp(y, s.Y + gap, Math.Max(s.Y + gap, s.Bottom - z.Height - gap)));
         }
+        public void Reload() { Settings.Load(); Theme.Apply(); SettingsChanged(); if (Desktop != null) Desktop.SettingsChanged(); }
         public void SettingsChanged() { LoadQuick(); Place(); UpdateWorkArea(); if (keys != null) keys.Apply(); if (Settings.AutoHide && real) hide.Start(); Tick(); Start.Restyle(); Invalidate(); }
 
         // ---- layout ----
@@ -267,16 +268,16 @@ namespace XPerienceME
         {
             // Windows, our keyboard hook and a click that closes the menu can all report the same key press.
             int now = Environment.TickCount; if (now - lastToggle < 250) return; lastToggle = now; if (Start.Visible) { Start.Hide(); return; } if ((DateTime.Now - startClosed).TotalMilliseconds < 200) return;
-            if (tucked) { tucked = false; Bounds = Home; LayoutBar(); } Start.Popup(PopupAt(Start.Size, new Rectangle(Home.X, Home.Y, 60, 40)));
+            if (tucked) { tucked = false; Bounds = Home; LayoutBar(); } Start.Fit(); Start.Popup(PopupAt(Start.Size, new Rectangle(Home.X, Home.Y, 60, 40))); lastToggle = Environment.TickCount; // building the menu can outlast the 250 ms window
         }
         protected override void WndProc(ref Message m)
         {
             if (shellHook != 0 && m.Msg == shellHook) { OnShellHook((int)m.WParam, m.LParam); return; }
-            if (m.Msg == Settings.ChangedMessage) { Settings.Load(); Theme.Apply(); SettingsChanged(); if (Desktop != null) Desktop.SettingsChanged(); }
+            if (m.Msg == Settings.ChangedMessage && Tray == null) Reload();
             if (m.Msg == Native.WM_HOTKEY && keys != null) { keys.Pressed((int)m.WParam); return; }
             if (m.Msg == Native.WM_SYSCOMMAND && ((int)m.WParam & 0xFFF0) == 0xF130) { ToggleStart(); return; }
             if (m.Msg == Native.WM_DISPLAYCHANGE && IsHandleCreated && real) BeginInvoke(new MethodInvoker(delegate { Place(); UpdateWorkArea(); }));
-            if (m.Msg == Native.WM_DEVICECHANGE && real) Devices.Changed((int)m.WParam, m.LParam); if (m.Msg == Native.WM_CLOSE) return; if (m.Msg == 0x21) { m.Result = new IntPtr(3); return; } // MA_NOACTIVATE
+            if (m.Msg == Native.WM_DEVICECHANGE && real && Tray == null) Devices.Changed((int)m.WParam, m.LParam); if (m.Msg == Native.WM_CLOSE) return; if (m.Msg == 0x21) { m.Result = new IntPtr(3); return; } // MA_NOACTIVATE
             base.WndProc(ref m);
         }
     }
@@ -319,15 +320,32 @@ namespace XPerienceME
 
     internal static class Devices
     {
+        // XP does not reliably broadcast a disc change to a replacement shell, so CD drives are checked in the background.
+        static readonly Dictionary<string, bool> discs = new Dictionary<string, bool>(); static System.Threading.Timer watch; static bool looking;
+        public static void Watch(Form ui)
+        {
+            Native.SetErrorMode(1); // no "insert a disk" boxes
+            watch = new System.Threading.Timer(delegate
+            {
+                if (looking) return; looking = true;
+                try { foreach (DriveInfo d in DriveInfo.GetDrives()) { if (d.DriveType != DriveType.CDRom) continue; bool now = d.IsReady, was; bool seen = discs.TryGetValue(d.Name, out was); discs[d.Name] = now; string root = d.Name; if (seen && now && !was && Settings.DeviceNotifications && !ui.IsDisposed) ui.BeginInvoke(new MethodInvoker(delegate { Announce(root); })); } }
+                catch (IOException) { } catch (InvalidOperationException) { } // drive removed, or the shell is closing
+                looking = false;
+            }, null, 2000, 3000);
+        }
         /// <summary>Offers to open newly inserted drives. Never runs autorun.inf by itself.</summary>
         public static void Changed(int what, IntPtr l)
         {
             if (what != 0x8000 || l == IntPtr.Zero || !Settings.DeviceNotifications || Marshal.ReadInt32(l, 4) != 2) return; int mask = Marshal.ReadInt32(l, 12);
             for (int i = 0; i < 26; i++) if ((mask & (1 << i)) != 0)
             {
-                string root = (char)('A' + i) + ":\\"; string icon = Ico.ForDrive(root), label = ""; try { label = new DriveInfo(root).VolumeLabel; } catch (IOException) { } catch (UnauthorizedAccessException) { }
-                Toast.Show(label.Length > 0 ? label + " (" + root + ")" : "New drive (" + root + ")", "Click to open it in the file explorer.", icon, null, delegate { Shell.Explore(root); }, null);
+                string root = (char)('A' + i) + ":\\"; if (new DriveInfo(root).DriveType != DriveType.CDRom) Announce(root);
             }
+        }
+        static void Announce(string root)
+        {
+            string icon = Ico.ForDrive(root), label = ""; try { label = new DriveInfo(root).VolumeLabel; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            Toast.Show(label.Length > 0 ? label + " (" + root + ")" : "New drive (" + root + ")", "Click to open it in the file explorer.", icon, null, delegate { Shell.Explore(root); }, null);
         }
     }
 }

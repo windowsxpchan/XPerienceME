@@ -165,6 +165,7 @@ namespace XPerienceME
                 if (cut) using (System.Drawing.Imaging.ImageAttributes a = new System.Drawing.Imaging.ImageAttributes()) { System.Drawing.Imaging.ColorMatrix m = new System.Drawing.Imaging.ColorMatrix(); m.Matrix33 = .5f; a.SetColorMatrix(m); g.DrawImage(img, d, 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, a); }
                 else g.DrawImage(img, d);
             }
+            if (i.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) { int a = px >= 48 ? 16 : px >= 32 ? 12 : 8; Rectangle ar = new Rectangle(ir.X, ir.Bottom - a, a, a); Theme.Fill(g, Color.White, ar, 3); Theme.Stroke(g, Theme.Border, ar, 3); Ico.DrawGlyph(g, "shortcut", ar, a - 2, Color.FromArgb(44, 107, 224)); }
             if (i == editing) return;
             if (Mode == ViewMode.Icons)
             {
@@ -248,7 +249,7 @@ namespace XPerienceME
             ViewItem h = HitTest(e.Location);
             if (h != hotItem) { if (hotItem != null) Invalidate(OnScreen(hotItem)); hotItem = h; if (h != null) Invalidate(OnScreen(h)); if (SingleClick && h != null) Cursor = Cursors.Hand; tip.SetToolTip(this, h == null ? "" : TipFor(h)); }
         }
-        static string TipFor(ViewItem i) { string s = i.Name; if (i.Detail.Length > 0) s += "\n" + i.Detail; if (i.Cols != null) foreach (string c in i.Cols) if (!string.IsNullOrEmpty(c)) s += "\n" + c; return s; }
+        static string TipFor(ViewItem i) { string s = i.Name; if (i.Detail.Length > 0) s += "\n" + i.Detail; if (i.Cols != null) foreach (string c in i.Cols) if (!string.IsNullOrEmpty(c) && i.Detail.IndexOf(c) < 0) s += "\n" + c; return s; }
         protected override void OnMouseLeave(EventArgs e) { hotItem = null; base.OnMouseLeave(e); }
         protected override void OnMouseUp(MouseEventArgs e)
         {
