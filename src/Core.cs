@@ -1,0 +1,316 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Windows.Forms;
+
+namespace XPerienceME
+{
+    internal static class Log
+    {
+        static readonly object gate = new object();
+        public static string FilePath { get { return Path.Combine(Settings.Dir, "log.txt"); } }
+        public static void Write(string s)
+        {
+            lock (gate)
+            {
+                try
+                {
+                    FileInfo f = new FileInfo(FilePath);
+                    if (f.Exists && f.Length > 512 * 1024) f.Delete();
+                    File.AppendAllText(FilePath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "  " + s + "\r\n");
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+        public static void Error(string where, Exception e) { Write("ERROR " + where + ": " + e); }
+    }
+
+    /// <summary>Every public static field here is one line of settings.ini. Add a field and it is saved and loaded automatically.</summary>
+    internal static class Settings
+    {
+        // Appearance
+        public static string Preset = "Luna";
+        public static bool DarkMode = false;
+        public static string Accent = "#2C6BE0";
+        public static string TaskbarColor = "#1D4FB4";
+        public static string StartButtonColor = "#3F9B3A";
+        public static string FontName = "";
+        public static int FontSize = 9;
+        public static int CornerRadius = 8;
+        public static bool Animations = true;
+        public static bool ModernIcons = true;
+        // Taskbar
+        public static string TaskbarEdge = "Bottom";
+        public static int TaskbarSize = 42;
+        public static int TaskbarOpacity = 100;
+        public static bool AutoHide = false;
+        public static bool AlwaysOnTop = true;
+        public static bool ShowLabels = true;
+        public static bool CenterTasks = false;
+        public static bool GroupTasks = true;
+        public static bool ShowQuickLaunch = true;
+        public static bool ShowDesktopButton = true;
+        public static bool ShowVolume = true;
+        public static bool ShowClock = true;
+        public static bool ShowDate = true;
+        public static bool ShowSeconds = false;
+        public static bool HideTrayOverflow = true;
+        public static int TrayVisibleIcons = 5;
+        public static string HiddenTrayIcons = "";
+        // Start menu
+        public static string StartText = "start";
+        public static bool ShowStartText = true;
+        public static string StartImage = "";
+        public static int StartWidth = 500;
+        public static int StartHeight = 580;
+        public static int StartFrequentCount = 7;
+        public static string PinnedPrograms = "";
+        public static bool PinsSeeded = false;
+        public static string StartLinks = "Documents|Recent|Pictures|Music|Computer|Network|-|Control|Defaults|Connect|Printers|-|Help|Search|Run";
+        // Desktop
+        public static bool ManageWallpaper = true;
+        public static bool ShowDesktopIcons = true;
+        public static string DesktopSystemIcons = "Computer|Documents|Network|Recycle";
+        public static int DesktopIconSize = 48;
+        public static bool SnapToGrid = true;
+        // File explorer
+        public static bool ShowHidden = false;
+        public static bool ShowSystemFiles = false;
+        public static bool ShowExtensions = true;
+        public static bool SingleClick = false;
+        public static bool ClassicContextMenu = false;
+        public static bool ConfirmDelete = true;
+        public static bool ExplorerFolders = false;
+        public static bool ExplorerPane = true;
+        public static bool ShowThumbnails = true;
+        public static string ExplorerView = "Icons";
+        public static int ExplorerIconSize = 48;
+        public static string ExplorerHome = "::computer";
+        // Shell
+        public static bool RunStartupItems = true;
+        public static bool WinKeyHotkeys = true;
+        public static bool DeviceNotifications = true;
+        public static int ToastSeconds = 6;
+
+        public static readonly int ChangedMessage = Native.RegisterWindowMessage("XPerienceME.SettingsChanged");
+        static string dir;
+        public static string Dir
+        {
+            get
+            {
+                if (dir == null)
+                {
+                    string over = Environment.GetEnvironmentVariable("XPERIENCEME_DATA");
+                    dir = !string.IsNullOrEmpty(over) ? over : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "XPerienceME");
+                    Directory.CreateDirectory(dir);
+                }
+                return dir;
+            }
+        }
+        public static string FilePath { get { return Path.Combine(Dir, "settings.ini"); } }
+
+        static IEnumerable<FieldInfo> Fields()
+        {
+            foreach (FieldInfo f in typeof(Settings).GetFields(BindingFlags.Public | BindingFlags.Static))
+                if (!f.IsInitOnly && !f.IsLiteral) yield return f;
+        }
+
+        public static void Load() { LoadFrom(FilePath); }
+        public static void LoadFrom(string file)
+        {
+            string text = Util.ReadShared(file);
+            if (text != null)
+            {
+                Dictionary<string, string> map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string line in text.Split('\n'))
+                {
+                    string t = line.Trim(); int eq = t.IndexOf('=');
+                    if (eq > 0 && t[0] != ';') map[t.Substring(0, eq).Trim()] = t.Substring(eq + 1).Trim();
+                }
+                foreach (FieldInfo f in Fields())
+                {
+                    string v; if (!map.TryGetValue(f.Name, out v)) continue;
+                    int n; bool b;
+                    if (f.FieldType == typeof(int)) { if (int.TryParse(v, out n)) f.SetValue(null, n); }
+                    else if (f.FieldType == typeof(bool)) { if (bool.TryParse(v, out b)) f.SetValue(null, b); }
+                    else f.SetValue(null, v);
+                }
+            }
+            TaskbarSize = Util.Clamp(TaskbarSize, 28, 96); TaskbarOpacity = Util.Clamp(TaskbarOpacity, 40, 100);
+            CornerRadius = Util.Clamp(CornerRadius, 0, 16); FontSize = Util.Clamp(FontSize, 7, 14);
+            StartWidth = Util.Clamp(StartWidth, 420, 900); StartHeight = Util.Clamp(StartHeight, 420, 1000);
+            StartFrequentCount = Util.Clamp(StartFrequentCount, 0, 20);
+            DesktopIconSize = Util.Clamp(DesktopIconSize, 24, 128); ExplorerIconSize = Util.Clamp(ExplorerIconSize, 32, 160);
+            TrayVisibleIcons = Util.Clamp(TrayVisibleIcons, 0, 50); ToastSeconds = Util.Clamp(ToastSeconds, 2, 60);
+        }
+
+        /// <summary>Saves, then tells every running toolkit window to re-read the file.</summary>
+        public static void Save()
+        {
+            SaveTo(FilePath);
+            Native.PostMessage(Native.HWND_BROADCAST, ChangedMessage, IntPtr.Zero, IntPtr.Zero);
+        }
+        public static void SaveTo(string file)
+        {
+            StringBuilder s = new StringBuilder("; XPerienceME settings. Edit by hand if you like; the shell reloads on Save in Control Panel or at next logon.\r\n");
+            foreach (FieldInfo f in Fields()) s.Append(f.Name).Append('=').Append(f.GetValue(null)).Append("\r\n");
+            string tmp = file + "." + System.Diagnostics.Process.GetCurrentProcess().Id + ".tmp";
+            try
+            {
+                File.WriteAllText(tmp, s.ToString(), Encoding.UTF8);
+                if (File.Exists(file)) File.Delete(file);
+                File.Move(tmp, file);
+            }
+            catch (IOException e) { Log.Error("Settings.Save", e); }
+            catch (UnauthorizedAccessException e) { Log.Error("Settings.Save", e); }
+        }
+        public static List<string> List(string v)
+        {
+            List<string> r = new List<string>();
+            foreach (string p in v.Split('|')) if (p.Trim().Length > 0) r.Add(p.Trim());
+            return r;
+        }
+        public static string Join(List<string> l) { return string.Join("|", l.ToArray()); }
+    }
+
+    internal static class Util
+    {
+        public static int Clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+        public static string ReadShared(string file)
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                try
+                {
+                    if (!File.Exists(file)) { if (i == 0) { System.Threading.Thread.Sleep(20); continue; } return null; }
+                    using (FileStream fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (StreamReader r = new StreamReader(fs, Encoding.UTF8)) return r.ReadToEnd();
+                }
+                catch (IOException) { System.Threading.Thread.Sleep(30); }
+                catch (UnauthorizedAccessException) { return null; }
+            }
+            return null;
+        }
+        public static string FormatSize(long b)
+        {
+            if (b < 1024) return b + " bytes";
+            string[] u = { "KB", "MB", "GB", "TB" }; double v = b / 1024.0; int i = 0;
+            while (v >= 1024 && i < 3) { v /= 1024; i++; }
+            return v.ToString(v < 10 ? "0.##" : v < 100 ? "0.#" : "0") + " " + u[i];
+        }
+        public static string Quote(string s) { return "\"" + s.TrimEnd('\\') + (s.EndsWith("\\") ? "\\\\" : "") + "\""; }
+        public static string Folder(int csidl)
+        {
+            StringBuilder s = new StringBuilder(260);
+            return Native.SHGetFolderPath(IntPtr.Zero, csidl, IntPtr.Zero, 0, s) == 0 ? s.ToString() : "";
+        }
+        public static bool ShiftDown { get { return (Native.GetAsyncKeyState(0x10) & 0x8000) != 0; } }
+        public static bool Same(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
+    }
+
+    internal static class Theme
+    {
+        public static Color Back, Surface, Raised, Text, Sub, Border, Accent, OnAccent, Hover, Press, Select, Danger;
+        public static Color Bar, BarText, BarHover, BarActive, StartBtn, StartText;
+        public static Font Font, Bold, Small, Title, Head;
+
+        public class Preset
+        {
+            public string Name; public bool Dark; public string Accent, Bar, Start;
+            public Preset(string n, bool d, string a, string b, string s) { Name = n; Dark = d; Accent = a; Bar = b; Start = s; }
+        }
+        public static readonly Preset[] Presets = {
+            new Preset("Luna", false, "#2C6BE0", "#1D4FB4", "#3F9B3A"),
+            new Preset("Olive", false, "#6F8A3C", "#59703A", "#B5652B"),
+            new Preset("Silver", false, "#5B6B94", "#DDE0EA", "#5F9F5A"),
+            new Preset("Royale", false, "#1F7FC4", "#0F3E6E", "#2F9E63"),
+            new Preset("Noir", true, "#5B93F5", "#14171D", "#2F6FD8"),
+            new Preset("Zune", true, "#E8772E", "#26231F", "#D8621C"),
+            new Preset("Classic", false, "#0A5A6E", "#D4D0C8", "#D4D0C8"),
+        };
+        public static void ApplyPreset(Preset p)
+        {
+            Settings.Preset = p.Name; Settings.DarkMode = p.Dark; Settings.Accent = p.Accent; Settings.TaskbarColor = p.Bar; Settings.StartButtonColor = p.Start;
+        }
+
+        public static Color Parse(string s, Color fallback)
+        {
+            try { return string.IsNullOrEmpty(s) ? fallback : ColorTranslator.FromHtml(s); }
+            catch (Exception) { return fallback; } // FromHtml throws bare Exception for malformed text
+        }
+        public static string Hex(Color c) { return string.Format("#{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B); }
+        public static Color Mix(Color a, Color b, double t)
+        {
+            return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+        }
+        public static double Luma(Color c) { return (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255; }
+        public static Color On(Color c) { return Luma(c) > 0.62 ? Color.FromArgb(24, 30, 42) : Color.White; }
+
+        public static void Apply()
+        {
+            bool d = Settings.DarkMode;
+            Accent = Parse(Settings.Accent, Color.FromArgb(44, 107, 224)); OnAccent = On(Accent);
+            Surface = d ? Color.FromArgb(35, 38, 45) : Color.White;
+            Back = Mix(d ? Color.FromArgb(25, 27, 32) : Color.FromArgb(244, 246, 250), Accent, 0.03);
+            Raised = Mix(Surface, d ? Color.White : Accent, d ? 0.06 : 0.05);
+            Text = d ? Color.FromArgb(238, 240, 245) : Color.FromArgb(24, 32, 50);
+            Sub = d ? Color.FromArgb(160, 168, 182) : Color.FromArgb(88, 100, 124);
+            Border = d ? Color.FromArgb(58, 63, 73) : Color.FromArgb(208, 216, 229);
+            Hover = Mix(Surface, Accent, d ? 0.20 : 0.10); Press = Mix(Surface, Accent, d ? 0.34 : 0.22); Select = Mix(Surface, Accent, d ? 0.42 : 0.20);
+            Danger = Color.FromArgb(207, 58, 46);
+            Bar = Parse(Settings.TaskbarColor, Color.FromArgb(29, 79, 180)); BarText = On(Bar);
+            BarHover = Mix(Bar, BarText, 0.12); BarActive = Mix(Bar, BarText, 0.24);
+            StartBtn = Parse(Settings.StartButtonColor, Color.FromArgb(63, 155, 58)); StartText = On(StartBtn);
+            string name = Settings.FontName;
+            if (name.Length == 0 || !HasFont(name)) name = HasFont("Segoe UI") ? "Segoe UI" : "Tahoma";
+            float s = Settings.FontSize;
+            Font = new Font(name, s); Bold = new Font(name, s, FontStyle.Bold); Small = new Font(name, Math.Max(7f, s - 1)); Title = new Font(name, s + 3, FontStyle.Bold); Head = new Font(name, s + 8);
+        }
+        public static bool HasFont(string n)
+        {
+            using (InstalledFontCollection c = new InstalledFontCollection())
+                foreach (FontFamily f in c.Families) if (Util.Same(f.Name, n)) return true;
+            return false;
+        }
+
+        public static GraphicsPath Round(RectangleF r, float rad)
+        {
+            GraphicsPath p = new GraphicsPath(); float d = Math.Min(rad * 2, Math.Min(r.Width, r.Height));
+            if (d <= 0.5f) { p.AddRectangle(r); return p; }
+            p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure(); return p;
+        }
+        public static int Radius(int max) { return Math.Min(Settings.CornerRadius, max); }
+        public static void Fill(Graphics g, Color c, Rectangle r, int rad)
+        {
+            if (r.Width <= 0 || r.Height <= 0) return;
+            using (SolidBrush b = new SolidBrush(c))
+            {
+                if (rad <= 0) { g.FillRectangle(b, r); return; }
+                SmoothingMode old = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (GraphicsPath p = Round(new RectangleF(r.X - .5f, r.Y - .5f, r.Width, r.Height), rad)) g.FillPath(b, p);
+                g.SmoothingMode = old;
+            }
+        }
+        public static void Stroke(Graphics g, Color c, Rectangle r, int rad)
+        {
+            using (Pen pen = new Pen(c))
+            {
+                SmoothingMode old = g.SmoothingMode; g.SmoothingMode = rad > 0 ? SmoothingMode.AntiAlias : SmoothingMode.None;
+                using (GraphicsPath p = Round(new RectangleF(r.X, r.Y, r.Width - 1, r.Height - 1), rad)) g.DrawPath(pen, p);
+                g.SmoothingMode = old;
+            }
+        }
+        public const TextFormatFlags Left = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        public const TextFormatFlags Center = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        public const TextFormatFlags Wrap = TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
+        public static void Draw(Graphics g, string s, Font f, Rectangle r, Color c, TextFormatFlags fl) { TextRenderer.DrawText(g, s, f, r, c, fl); }
+    }
+}

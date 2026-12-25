@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1D4FB4"/><stop offset=".72" stop-color="#6DBBFF"/></linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7CC94F"/><stop offset="1" stop-color="#2E8431"/></linearGradient>
+    <linearGradient id="hill2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#58AE45"/><stop offset="1" stop-color="#25702B"/></linearGradient>
+    <clipPath id="r"><rect x="16" y="16" width="480" height="480" rx="112"/></clipPath>
+  </defs>
+  <g clip-path="url(#r)">
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <path d="M0 372 C120 300 250 310 512 400 V512 H0Z" fill="url(#hill2)"/>
+    <path d="M0 440 C170 420 300 330 512 338 V512 H0Z" fill="url(#hill)"/>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-width="74">
+    <g stroke="#0B2A66" stroke-opacity=".22" transform="translate(0 12)"><path d="M160 152 352 344"/><path d="M352 152 160 344"/></g>
+    <path d="M160 152 352 344" stroke="#FFFFFF"/>
+    <path d="M160 344 218 286" stroke="#FFFFFF"/>
+    <path d="M294 210 352 152" stroke="#FFC83D"/>
+  </g>
+</svg>

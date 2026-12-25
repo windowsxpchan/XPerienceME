@@ -1,0 +1,174 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Text;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace XPerienceME
+{
+    internal static class Wallpaper
+    {
+        public static string Current { get { return Read("Wallpaper"); } }
+        static string Read(string v) { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop")) return k == null ? "" : Convert.ToString(k.GetValue(v, "")); }
+        /// <summary>style: 0 centre, 1 tile, 2 stretch, 10 fill (fill is ours; other shells read it as centre).</summary>
+        public static int Style { get { if (Read("TileWallpaper") == "1") return 1; int s; return int.TryParse(Read("WallpaperStyle"), out s) ? s : 2; } }
+        public static void Set(string file, int style)
+        {
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Control Panel\Desktop"))
+            {
+                k.SetValue("Wallpaper", file); k.SetValue("TileWallpaper", style == 1 ? "1" : "0"); k.SetValue("WallpaperStyle", style == 1 ? "0" : style.ToString());
+            }
+            // XP itself only accepts .bmp here; our desktop paints any picture format from the registry value.
+            if (file.Length == 0 || Util.Same(Path.GetExtension(file), ".bmp")) Native.SpiStr(20, 0, file, 3);
+            Settings.Save();
+        }
+        public static Bitmap Render(Rectangle all, Screen[] screens)
+        {
+            Bitmap b = new Bitmap(Math.Max(1, all.Width), Math.Max(1, all.Height), PixelFormat.Format32bppPArgb);
+            using (Graphics g = Graphics.FromImage(b))
+            {
+                g.Clear(SystemColors.Desktop); string f = Current; if (f.Length == 0 || !File.Exists(f)) return b;
+                try
+                {
+                    using (Image i = Image.FromFile(f)) foreach (Screen s in screens)
+                    {
+                        Rectangle r = s.Bounds; r.Offset(-all.X, -all.Y); g.SetClip(r); int st = Style; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        if (st == 1) { for (int y = r.Y; y < r.Bottom; y += i.Height) for (int x = r.X; x < r.Right; x += i.Width) g.DrawImage(i, x, y, i.Width, i.Height); }
+                        else if (st == 2) g.DrawImage(i, r);
+                        else if (st == 10 || st == 6) { double kx = r.Width / (double)i.Width, ky = r.Height / (double)i.Height, k = st == 10 ? Math.Max(kx, ky) : Math.Min(kx, ky); int w = (int)Math.Ceiling(i.Width * k), h = (int)Math.Ceiling(i.Height * k); g.DrawImage(i, r.X + (r.Width - w) / 2, r.Y + (r.Height - h) / 2, w, h); }
+                        else g.DrawImage(i, r.X + (r.Width - i.Width) / 2, r.Y + (r.Height - i.Height) / 2, i.Width, i.Height);
+                    }
+                }
+                catch (OutOfMemoryException) { Log.Write("Wallpaper unreadable: " + f); }
+                g.ResetClip();
+            }
+            return b;
+        }
+    }
+
+    internal class DesktopForm : Form
+    {
+        class View : ItemView
+        {
+            public Bitmap Paper; protected override void PaintBack(Graphics g, Rectangle clip) { if (Paper != null) { CompositingMode m = g.CompositingMode; g.CompositingMode = CompositingMode.SourceCopy; g.DrawImage(Paper, clip, clip, GraphicsUnit.Pixel); g.CompositingMode = m; } else g.Clear(SystemColors.Desktop); }
+        }
+        readonly View view = new View(); readonly List<FileSystemWatcher> watch = new List<FileSystemWatcher>(); readonly System.Windows.Forms.Timer refresh = new System.Windows.Forms.Timer(), bin = new System.Windows.Forms.Timer();
+        readonly Dictionary<string, Point> saved = new Dictionary<string, Point>(StringComparer.OrdinalIgnoreCase); string paperKey, renameNext; bool binFull;
+        static string PosFile { get { return Path.Combine(Settings.Dir, "desktop-icons.txt"); } }
+        public ItemView Icons { get { return view; } }
+
+        public DesktopForm()
+        {
+            FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Text = "Program Manager"; AutoScaleMode = AutoScaleMode.None;
+            view.Dock = DockStyle.Fill; view.FreeLayout = true; Controls.Add(view);
+            view.Activated += Open; view.MenuWanted += ShowMenu; view.Renamed += Rename; view.ItemsMoved += delegate { Moved(); };
+            view.GetDropDir = delegate(ViewItem i) { return i == null ? Places.DesktopDir : i.Path == Places.RecycleBin || (i.IsDir && !i.Path.StartsWith("::")) ? i.Path : null; };
+            view.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.F5) Reload(); else FileItems.Key(view, e, Places.DesktopDir); };
+            refresh.Interval = 300; refresh.Tick += delegate { refresh.Stop(); Reload(); };
+            bin.Interval = 5000; bin.Tick += delegate { bool f = Shell.RecycleHasItems(); if (f != binFull) { binFull = f; Reload(); } };
+            LoadPositions(); Fit();
+        }
+        protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.ExStyle |= Native.WS_EX_TOOLWINDOW; return p; } }
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e); binFull = Shell.RecycleHasItems(); Reload(); bin.Start();
+            foreach (string d in new string[] { Places.DesktopDir, Places.CommonDesktop })
+                if (Directory.Exists(d))
+                {
+                    FileSystemWatcher w = new FileSystemWatcher(d); w.SynchronizingObject = this; w.Created += Changed; w.Deleted += Changed; w.Changed += Changed; w.Renamed += delegate { Changed(null, null); }; w.EnableRaisingEvents = true; watch.Add(w);
+                }
+        }
+        void Changed(object s, FileSystemEventArgs e) { refresh.Stop(); refresh.Start(); }
+        public void Fit()
+        {
+            Rectangle r = SystemInformation.VirtualScreen; Bounds = r; string key = r + Wallpaper.Current + Wallpaper.Style + SystemColors.Desktop.ToArgb() + Screen.AllScreens.Length;
+            if (key != paperKey) { paperKey = key; Bitmap old = view.Paper; view.Paper = Wallpaper.Render(r, Screen.AllScreens); if (old != null) old.Dispose(); }
+        }
+        public void Reload()
+        {
+            view.IconSize = Settings.DesktopIconSize; view.SingleClick = Settings.SingleClick; view.Thumbs = Settings.ShowThumbnails; List<ViewItem> l = new List<ViewItem>();
+            if (Settings.ShowDesktopIcons)
+            {
+                foreach (string id in Settings.List(Settings.DesktopSystemIcons))
+                {
+                    Places.Place p = Places.Find(id); if (p == null) continue; ViewItem i = new ViewItem(); i.Name = p.Text; i.Tag = p; i.IsDir = p.Target.IndexOf('\\') == 2 || p.Target.StartsWith("::"); i.CanRename = false;
+                    i.Path = p.Target == Places.Computer ? "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}" : p.Target; i.Icon = p.Id == "Recycle" && binFull ? "recycle-full" : p.Icon; l.Add(i);
+                }
+                List<ViewItem> f = new List<ViewItem>();
+                foreach (string d in new string[] { Places.DesktopDir, Places.CommonDesktop }) try { if (Directory.Exists(d)) f.AddRange(FileItems.List(d)); } catch (IOException e) { Log.Error("Desktop", e); } catch (UnauthorizedAccessException e) { Log.Error("Desktop", e); }
+                FileItems.Sort(f, 0, false); l.AddRange(f);
+            }
+            Position(l); view.SetItems(l, true);
+            if (renameNext != null) foreach (ViewItem i in l) if (Util.Same(i.Path, renameNext)) { renameNext = null; view.SelectOnly(i); view.BeginEdit(i); break; }
+        }
+        Rectangle Area { get { Rectangle a = Screen.PrimaryScreen.WorkingArea; a.Offset(-Left, -Top); a.Inflate(-8, -8); return a; } }
+        void Position(List<ViewItem> l)
+        {
+            Size c = view.Cell; c.Width += 4; c.Height += 4; Rectangle a = Area; Dictionary<Point, bool> used = new Dictionary<Point, bool>(); int rows = Math.Max(1, a.Height / c.Height);
+            List<ViewItem> todo = new List<ViewItem>();
+            foreach (ViewItem i in l)
+            {
+                Point p; if (!saved.TryGetValue(i.Path, out p) || !new Rectangle(Point.Empty, Size).Contains(p.X + 20, p.Y + 20)) { todo.Add(i); continue; }
+                i.Pos = p; used[Slot(p, a, c)] = true;
+            }
+            int n = 0; foreach (ViewItem i in todo) { Point s; do { s = new Point(n / rows, n % rows); n++; } while (used.ContainsKey(s)); i.Pos = new Point(a.X + s.X * c.Width, a.Y + s.Y * c.Height); used[s] = true; }
+        }
+        static Point Slot(Point p, Rectangle a, Size c) { return new Point((int)Math.Round((p.X - a.X) / (double)c.Width), (int)Math.Round((p.Y - a.Y) / (double)c.Height)); }
+        void Moved()
+        {
+            Size c = view.Cell; c.Width += 4; c.Height += 4; Rectangle a = Area;
+            if (Settings.SnapToGrid)
+            {
+                Dictionary<Point, bool> used = new Dictionary<Point, bool>(); foreach (ViewItem i in view.Items) if (!i.Selected) used[Slot(i.Pos, a, c)] = true;
+                foreach (ViewItem i in view.Selection) { Point s = Slot(i.Pos, a, c); s.X = Math.Max(0, s.X); s.Y = Math.Max(0, s.Y); while (used.ContainsKey(s)) { s.Y++; if ((s.Y + 1) * c.Height > a.Height) { s.Y = 0; s.X++; } } used[s] = true; i.Pos = new Point(a.X + s.X * c.Width, a.Y + s.Y * c.Height); }
+            }
+            SavePositions();
+        }
+        void SavePositions()
+        {
+            StringBuilder s = new StringBuilder(); foreach (ViewItem i in view.Items) { saved[i.Path] = i.Pos; s.Append(i.Path).Append('\t').Append(i.Pos.X).Append('\t').Append(i.Pos.Y).Append("\r\n"); }
+            try { File.WriteAllText(PosFile, s.ToString(), Encoding.UTF8); } catch (IOException e) { Log.Error("Icon positions", e); }
+        }
+        void LoadPositions() { string t = Util.ReadShared(PosFile); if (t == null) return; foreach (string l in t.Split('\n')) { string[] f = l.Trim().Split('\t'); int x, y; if (f.Length == 3 && int.TryParse(f[1], out x) && int.TryParse(f[2], out y)) saved[f[0]] = new Point(x, y); } }
+        void AutoArrange(int by) { List<ViewItem> l = new List<ViewItem>(view.Items); int sys = l.FindAll(delegate(ViewItem i) { return i.Tag != null; }).Count; List<ViewItem> f = l.GetRange(sys, l.Count - sys); FileItems.Sort(f, by, false); l.RemoveRange(sys, l.Count - sys); l.AddRange(f); saved.Clear(); Position(l); view.SetItems(l, true); SavePositions(); }
+        void Open(ViewItem i) { Places.Place p = i.Tag as Places.Place; if (p != null) Places.Open(p, this); else Shell.Open(this, i.Path); }
+        void Rename(ViewItem i, string n) { string full = FileItems.FullName(i, n); if (FileOps.Rename(this, i.Path, full)) saved[Path.Combine(Shell.SafeDir(i.Path), full)] = i.Pos; Reload(); }
+        void ShowMenu(ViewItem i, Point at)
+        {
+            if (i != null)
+            {
+                Places.Place p = i.Tag as Places.Place; if (p == null) { FileItems.Menu(view, i, at, delegate { foreach (ViewItem s in view.Selection) Open(s); }); return; }
+                ContextMenuStrip c = Ui.Menu(); Ui.Item(c.Items, "Open", "open", delegate { Open(i); }).Font = Theme.Bold;
+                if (p.Id == "Recycle") Ui.Item(c.Items, "Empty Recycle Bin", "delete", delegate { if (Msg.Confirm(this, "Empty Recycle Bin", "Permanently delete everything in the Recycle Bin? This can't be undone.", "Empty bin", true)) FileOps.Background(delegate { Native.SHEmptyRecycleBin(IntPtr.Zero, null, 7); }); }).Enabled = binFull;
+                if (p.Id == "Computer") { Ui.Item(c.Items, "Manage", "props", delegate { Shell.Start(this, "compmgmt.msc", "/s", null, null); }); Ui.Item(c.Items, "System properties", "props", delegate { Shell.Tool("/control system"); }); }
+                if (p.Id == "Computer" || p.Id == "Network") { Ui.Sep(c.Items); Ui.Item(c.Items, "Map network drive...", "drive-net", delegate { Native.WNetConnectionDialog(Handle, 1); }); Ui.Item(c.Items, "Disconnect network drive...", "eject", delegate { Native.WNetDisconnectDialog(Handle, 1); }); }
+                Ui.Sep(c.Items); Ui.Item(c.Items, "Remove from desktop", "close", delegate { List<string> l = Settings.List(Settings.DesktopSystemIcons); l.RemoveAll(delegate(string s) { return Util.Same(s, p.Id); }); Settings.DesktopSystemIcons = Settings.Join(l); Settings.Save(); });
+                if (i.Path.StartsWith("::") || i.IsDir) Ui.Item(c.Items, "All Windows options...", "more", delegate { NativeMenu.Show(this, new string[] { i.Path }, at); });
+                c.Show(at); return;
+            }
+            ContextMenuStrip m = Ui.Menu(); ToolStripItemCollection t = m.Items; ToolStripMenuItem vw = Ui.Item(t, "View", "grid", null); vw.DropDown.Renderer = m.Renderer;
+            foreach (int sz in new int[] { 32, 48, 72, 96 }) { int z = sz; Ui.Check(vw.DropDownItems, sz == 32 ? "Small icons" : sz == 48 ? "Medium icons" : sz == 72 ? "Large icons" : "Extra large icons", Settings.DesktopIconSize == sz, delegate { Settings.DesktopIconSize = z; saved.Clear(); Settings.Save(); }); }
+            Ui.Sep(vw.DropDownItems); Ui.Check(vw.DropDownItems, "Align to grid", Settings.SnapToGrid, delegate { Settings.SnapToGrid = !Settings.SnapToGrid; Settings.Save(); }); Ui.Check(vw.DropDownItems, "Show desktop icons", Settings.ShowDesktopIcons, delegate { Settings.ShowDesktopIcons = !Settings.ShowDesktopIcons; Settings.Save(); });
+            ToolStripMenuItem so = Ui.Item(t, "Arrange by", "details", null); so.DropDown.Renderer = m.Renderer; for (int k = 0; k < 4; k++) { int c = k; Ui.Item(so.DropDownItems, FileItems.Columns[k], null, delegate { AutoArrange(c); }); }
+            Ui.Item(t, "Refresh", "refresh", Reload); Ui.Sep(t); Ui.Item(t, "Paste", "paste", delegate { FileOps.Paste(this, Places.DesktopDir); }).Enabled = FileOps.CanPaste();
+            FileItems.NewMenu(t, view, Places.DesktopDir, delegate(ViewItem n) { renameNext = n.Path; Reload(); });
+            Ui.Sep(t); Ui.Item(t, "Display settings", "display", delegate { Shell.Tool("/control display"); }); Ui.Item(t, "Personalise", "palette", delegate { Shell.Tool("/control personalise"); }); m.Show(at);
+        }
+        public void SettingsChanged() { Fit(); Reload(); }
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == Native.WM_WINDOWPOSCHANGING)
+            {
+                Native.WINDOWPOS w = (Native.WINDOWPOS)System.Runtime.InteropServices.Marshal.PtrToStructure(m.LParam, typeof(Native.WINDOWPOS)); w.hwndInsertAfter = Native.HWND_BOTTOM; w.flags &= ~Native.SWP_NOZORDER; System.Runtime.InteropServices.Marshal.StructureToPtr(w, m.LParam, false);
+            }
+            if (m.Msg == Native.WM_DISPLAYCHANGE || m.Msg == Native.WM_SETTINGCHANGE) { if (IsHandleCreated) BeginInvoke(new MethodInvoker(SettingsChanged)); }
+            if (m.Msg == Native.WM_CLOSE) return; // Alt+F4 on the desktop is handled as "turn off" by the shell, never as a close
+            if (m.Msg == Native.WM_SYSCOMMAND && ((int)m.WParam & 0xFFF0) == 0xF060) { Shell.Tool("/power off"); return; }
+            base.WndProc(ref m);
+        }
+    }
+}

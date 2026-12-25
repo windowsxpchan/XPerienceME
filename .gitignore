@@ -1,0 +1,12 @@
+# Allow-list: VM disks, Windows images and Microsoft installers live next to this project and must never be committed.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/build.ps1
+!/package.ps1
+!/install.cmd
+!/src/
+!/assets/
+!/docs/
