@@ -91,6 +91,7 @@ namespace XPerienceME
         public static string WeatherAt = ""; // latitude,longitude
         public static int WeatherUnits = 0; // 0 follows the Windows region, 1 Celsius, 2 Fahrenheit
         public static string NewsFeed = "";
+        public static int ArticleText = 0; // points added to the size of article text
         // Start menu
         public static string StartText = "";
         public static bool ModernStart = true;

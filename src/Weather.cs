@@ -32,6 +32,8 @@ namespace XPerienceME
                 throw new IOException(e.Status == WebExceptionStatus.NameResolutionFailure || e.Status == WebExceptionStatus.ConnectFailure ? "No internet connection." : e.Status == WebExceptionStatus.Timeout ? "The server took too long to answer." : "The server didn't answer properly.", e);
             }
         }
+        /// <summary>The unencrypted address of a page or picture. Sites that insist on encryption send Windows XP away, and that is reported.</summary>
+        public static string Plain(string url) { return Environment.OSVersion.Version.Major < 6 && url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? "http://" + url.Substring(8) : url; }
         /// <summary>Runs work off the window's thread, then finishes on it. The second step gets null, or what went wrong.</summary>
         public static void Work(Control ui, MethodInvoker work, Setter<string> done)
         {
@@ -65,9 +67,9 @@ namespace XPerienceME
 
     internal class Forecast
     {
-        public class Hour { public DateTime At; public int Code, Rain; public bool Day; public double Temp; }
-        public class DayOf { public DateTime Date; public int Code; public double High, Low; }
-        public double Temp, Feels, Humidity, Wind; public int Code; public bool Day, Fahrenheit; public TimeSpan Offset; public List<Hour> Hours = new List<Hour>(); public List<DayOf> Days = new List<DayOf>();
+        public class Hour { public DateTime At; public int Code, Rain; public bool Day; public double Temp, Wind; }
+        public class DayOf { public DateTime Date, Rise, Set; public int Code, Rain; public double High, Low, Uv, Wind; }
+        public double Temp, Feels, Humidity, Wind, Pressure; public int Code; public bool Day, Fahrenheit; public TimeSpan Offset; public List<Hour> Hours = new List<Hour>(); public List<DayOf> Days = new List<DayOf>();
         /// <summary>The time at the chosen place.</summary>
         public DateTime Now { get { return DateTime.UtcNow + Offset; } }
         static double Num(object o) { return o == null ? 0 : (double)o; }
@@ -75,10 +77,10 @@ namespace XPerienceME
         public static Forecast Read(string text)
         {
             Dictionary<string, object> j = Json.Parse(text), c = (Dictionary<string, object>)j["current"], h = (Dictionary<string, object>)j["hourly"], d = (Dictionary<string, object>)j["daily"]; Forecast f = new Forecast();
-            f.Offset = TimeSpan.FromSeconds(Num(j["utc_offset_seconds"])); f.Fahrenheit = ((string)((Dictionary<string, object>)j["current_units"])["temperature_2m"]).EndsWith("F"); f.Temp = Num(c["temperature_2m"]); f.Feels = Num(c["apparent_temperature"]); f.Humidity = Num(c["relative_humidity_2m"]); f.Wind = Num(c["wind_speed_10m"]); f.Code = (int)Num(c["weather_code"]); f.Day = Num(c["is_day"]) > 0;
-            List<object> t = (List<object>)h["time"], a = (List<object>)h["temperature_2m"], b = (List<object>)h["weather_code"], y = (List<object>)h["is_day"], r = (List<object>)h["precipitation_probability"];
-            for (int i = 0; i < t.Count && i < a.Count && i < b.Count && i < y.Count && i < r.Count; i++) { Hour k = new Hour(); k.At = Time(t[i]); k.Temp = Num(a[i]); k.Code = (int)Num(b[i]); k.Day = Num(y[i]) > 0; k.Rain = (int)Num(r[i]); f.Hours.Add(k); }
-            t = (List<object>)d["time"]; a = (List<object>)d["temperature_2m_max"]; b = (List<object>)d["weather_code"]; y = (List<object>)d["temperature_2m_min"]; for (int i = 0; i < t.Count && i < a.Count && i < b.Count && i < y.Count; i++) { DayOf k = new DayOf(); k.Date = Time(t[i]); k.High = Num(a[i]); k.Low = Num(y[i]); k.Code = (int)Num(b[i]); f.Days.Add(k); }
+            f.Offset = TimeSpan.FromSeconds(Num(j["utc_offset_seconds"])); f.Fahrenheit = ((string)((Dictionary<string, object>)j["current_units"])["temperature_2m"]).EndsWith("F"); f.Temp = Num(c["temperature_2m"]); f.Feels = Num(c["apparent_temperature"]); f.Humidity = Num(c["relative_humidity_2m"]); f.Wind = Num(c["wind_speed_10m"]); f.Pressure = Num(c["pressure_msl"]); f.Code = (int)Num(c["weather_code"]); f.Day = Num(c["is_day"]) > 0;
+            List<object> t = (List<object>)h["time"], a = (List<object>)h["temperature_2m"], b = (List<object>)h["weather_code"], y = (List<object>)h["is_day"], r = (List<object>)h["precipitation_probability"], v = (List<object>)h["wind_speed_10m"];
+            for (int i = 0; i < t.Count && i < a.Count && i < b.Count && i < y.Count && i < r.Count && i < v.Count; i++) { Hour k = new Hour(); k.At = Time(t[i]); k.Temp = Num(a[i]); k.Code = (int)Num(b[i]); k.Day = Num(y[i]) > 0; k.Rain = (int)Num(r[i]); k.Wind = Num(v[i]); f.Hours.Add(k); }
+            t = (List<object>)d["time"]; a = (List<object>)d["temperature_2m_max"]; b = (List<object>)d["weather_code"]; y = (List<object>)d["temperature_2m_min"]; r = (List<object>)d["precipitation_probability_max"]; v = (List<object>)d["wind_speed_10m_max"]; List<object> up = (List<object>)d["sunrise"], down = (List<object>)d["sunset"], uv = (List<object>)d["uv_index_max"]; for (int i = 0; i < t.Count && i < a.Count && i < b.Count && i < y.Count && i < r.Count && i < v.Count && i < up.Count && i < down.Count && i < uv.Count; i++) { DayOf k = new DayOf(); k.Date = Time(t[i]); k.High = Num(a[i]); k.Low = Num(y[i]); k.Code = (int)Num(b[i]); k.Rain = (int)Num(r[i]); k.Wind = Num(v[i]); k.Uv = Num(uv[i]); k.Rise = up[i] == null ? DateTime.MinValue : Time(up[i]); k.Set = down[i] == null ? DateTime.MinValue : Time(down[i]); f.Days.Add(k); }
             return f;
         }
     }
@@ -104,7 +106,7 @@ namespace XPerienceME
         {
             if (ui == null || Busy) return; string key = Key; if (key != have) { Now = null; Error = null; good = tried = DateTime.MinValue; have = key; Tell(); } if (!Chosen || !Settings.ShowWidgets) return; if ((DateTime.UtcNow - good).TotalHours > 6 && Now != null) { Now = null; Tell(); }
             if (!now && ((DateTime.UtcNow - good).TotalMinutes < 30 || (DateTime.UtcNow - tried).TotalMinutes < 5)) return; tried = DateTime.UtcNow; Busy = true; string[] at = Settings.WeatherAt.Split(','); if (at.Length != 2) { Busy = false; return; }
-            string url = "http://api.open-meteo.com/v1/forecast?latitude=" + Uri.EscapeDataString(at[0]) + "&longitude=" + Uri.EscapeDataString(at[1]) + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,is_day,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=6" + (Fahrenheit ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");
+            string url = "http://api.open-meteo.com/v1/forecast?latitude=" + Uri.EscapeDataString(at[0]) + "&longitude=" + Uri.EscapeDataString(at[1]) + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,pressure_msl&hourly=temperature_2m,weather_code,is_day,precipitation_probability,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,wind_speed_10m_max&timezone=auto&forecast_days=10" + (Fahrenheit ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");
             Forecast f = null; Net.Work(ui, delegate { string t = Encoding.UTF8.GetString(Net.Get(url)); f = Forecast.Read(t); try { File.WriteAllText(Cache, key + "\n" + t); } catch (UnauthorizedAccessException) { } }, delegate(string err) { Busy = false; if (key != Key) { Check(true); return; } Error = err; if (err == null) { Now = f; good = DateTime.UtcNow; } else Log.Write("Weather: " + err); Tell(); });
         }
         public static string Degrees(double t) { return ((int)Math.Round(t)).ToString(CultureInfo.CurrentCulture) + "°"; }
@@ -115,30 +117,51 @@ namespace XPerienceME
         public static string Icon(int c, bool day) { return c == 0 ? day ? "w-sun" : "w-moon" : c < 3 ? day ? "w-partly" : "w-partly-night" : c == 3 ? "w-cloud" : c < 50 ? "w-fog" : c < 70 || c >= 80 && c < 85 ? "w-rain" : c < 90 ? "w-snow" : "w-storm"; }
     }
 
-    internal class Story { public string Title, Link; public DateTime When; }
+    internal class Story { public string Title = "", Link = "", Image = "", Summary = "", Body = ""; public DateTime When; }
 
     /// <summary>Headlines from an RSS or Atom feed the user chose.</summary>
     internal static class News
     {
-        public static readonly string[] Sources = { "CBS News: top stories|http://www.cbsnews.com/latest/rss/main", "CBS News: world|http://www.cbsnews.com/latest/rss/world", "CBS News: technology|http://www.cbsnews.com/latest/rss/technology", "CBS News: science|http://www.cbsnews.com/latest/rss/science", "NDTV: world|http://feeds.feedburner.com/ndtvnews-world-news", "IGN: games|http://feeds.feedburner.com/ign/all", "The Hacker News: security|http://feeds.feedburner.com/TheHackersNews" };
+        // Every source here serves whole stories and their pictures in a way Windows XP can still open.
+        public static readonly string[] Sources = { "CBS News: top stories|http://www.cbsnews.com/latest/rss/main", "CBS News: world|http://www.cbsnews.com/latest/rss/world", "CBS News: US|http://www.cbsnews.com/latest/rss/us", "CBS News: technology|http://www.cbsnews.com/latest/rss/technology", "CBS News: health|http://www.cbsnews.com/latest/rss/health", "CBS News: science|http://www.cbsnews.com/latest/rss/science", "IGN: games|http://feeds.feedburner.com/ign/games-all", "IGN: films|http://feeds.feedburner.com/ign/movies-articles" };
         public static List<Story> Stories = new List<Story>(); public static string Error; public static bool Busy; static string have = ""; static DateTime got;
         public static string Name { get { foreach (string s in Sources) if (s.EndsWith("|" + Settings.NewsFeed)) return s.Split('|')[0]; Uri u; return Uri.TryCreate(Settings.NewsFeed, UriKind.Absolute, out u) ? u.Host : "News"; } }
         public static void Check(Control ui, bool now, MethodInvoker changed)
         {
-            string url = Settings.NewsFeed; if (url != have) { Stories.Clear(); Error = null; have = url; got = DateTime.MinValue; } if (url.Length == 0 || Busy || !now && (DateTime.UtcNow - got).TotalMinutes < 15) return;
-            Busy = true; List<Story> l = null; Net.Work(ui, delegate { try { l = Read(Net.Get(url)); } finally { Busy = false; } }, delegate(string err) { if (url != Settings.NewsFeed) return; Error = err; if (err == null) { Stories = l; got = DateTime.UtcNow; } else Log.Write("News: " + err); changed(); });
+            string url = Settings.NewsFeed; if (url != have) { Stories = new List<Story>(); foreach (Bitmap b in thumbs.Values) if (b != null && b != NoPicture) b.Dispose(); thumbs.Clear(); Error = null; have = url; got = DateTime.MinValue; } if (url.Length == 0 || Busy || !now && (DateTime.UtcNow - got).TotalMinutes < 15) return;
+            Busy = true; List<Story> l = null; Net.Work(ui, delegate { try { byte[] b = Net.Get(url); l = Read(b); try { File.WriteAllBytes(Cache, b); } catch (UnauthorizedAccessException) { } } finally { Busy = false; } }, delegate(string err) { if (url != Settings.NewsFeed) return; Error = err; if (err == null) { Stories = l; got = DateTime.UtcNow; } else Log.Write("News: " + err); changed(); });
         }
         static string Child(XmlNode n, string name) { foreach (XmlNode c in n.ChildNodes) if (c.LocalName == name) return c.InnerText; return ""; }
-        static string Plain(string s) { s = Regex.Replace(s, "<[^>]*>", ""); s = s.Replace("&lt;", "<").Replace("&gt;", ">").Replace("&quot;", "\"").Replace("&#39;", "'").Replace("&#039;", "'").Replace("&apos;", "'").Replace("&nbsp;", " ").Replace("&#8217;", "’").Replace("&#8216;", "‘").Replace("&amp;", "&"); return Regex.Replace(s, @"\s+", " ").Trim(); }
+        static string Plain(string s) { return Regex.Replace(Html.Decode(Html.Decode(Regex.Replace(s, "<[^>]*>", ""))), @"\s+", " ").Trim(); }
+        static string Cache { get { return Path.Combine(Settings.Dir, "news.xml"); } }
+        /// <summary>The headlines last downloaded, for the window that shows a story.</summary>
+        public static List<Story> Saved() { try { return Read(File.ReadAllBytes(Cache)); } catch (IOException) { } catch (XmlException) { } catch (UnauthorizedAccessException) { } return new List<Story>(); }
+        static readonly Dictionary<string, Bitmap> thumbs = new Dictionary<string, Bitmap>(); public static readonly Bitmap NoPicture = new Bitmap(1, 1); public const int ThumbW = 72, ThumbH = 50;
+        /// <summary>A small picture for a headline, null while it loads, or NoPicture.</summary>
+        public static Bitmap Thumb(Control ui, Story s, MethodInvoker changed)
+        {
+            string url = s.Image.Length > 0 ? s.Image : s.Link; Bitmap b; if (thumbs.TryGetValue(url, out b)) return b; thumbs[url] = null; string feed = have; Bitmap t = null;
+            Net.Work(ui, delegate { using (Bitmap i = Article.Picture(s.Image.Length > 0 ? s.Image : Article.Lead(s.Link), 1600)) if (i != null) { t = new Bitmap(ThumbW, ThumbH); float k = Math.Max(ThumbW / (float)i.Width, ThumbH / (float)i.Height); using (Graphics g = Graphics.FromImage(t)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(i, (ThumbW - i.Width * k) / 2, (ThumbH - i.Height * k) / 3, i.Width * k, i.Height * k); } } }, delegate { if (feed != have) { if (t != null) t.Dispose(); return; } thumbs[url] = t ?? NoPicture; changed(); }); return null;
+        }
+        static string Picture(XmlNode n)
+        {
+            foreach (XmlNode x in n.ChildNodes)
+            {
+                XmlElement e = x as XmlElement; if (e == null) continue; string u = e.GetAttribute("url"), type = e.GetAttribute("type"), name = e.LocalName; bool pic = type.StartsWith("image") || e.GetAttribute("medium") == "image" || type.Length == 0 && Regex.IsMatch(u, @"\.(jpe?g|png|gif)", RegexOptions.IgnoreCase);
+                if ((name == "content" || name == "enclosure") && u.Length > 0 && pic || name == "thumbnail" && u.Length > 0) return u; if (name == "image") { string i = e.InnerText.Trim(); if (i.StartsWith("http") && i.IndexOf(' ') < 0) return i; } if (name == "group") { string i = Picture(e); if (i.Length > 0) return i; }
+            }
+            return "";
+        }
         public static List<Story> Read(byte[] b)
         {
             XmlDocument d = new XmlDocument(); d.XmlResolver = null; XmlReaderSettings o = new XmlReaderSettings(); o.XmlResolver = null; o.ProhibitDtd = true; using (MemoryStream m = new MemoryStream(b)) using (XmlReader r = XmlReader.Create(m, o)) d.Load(r); List<Story> l = new List<Story>();
             foreach (XmlNode n in d.SelectNodes("//*[local-name()='item' or local-name()='entry']"))
             {
                 Story s = new Story(); s.Title = Plain(Child(n, "title")); s.Link = Child(n, "link").Trim(); if (s.Link.Length == 0) foreach (XmlNode c in n.ChildNodes) if (c.LocalName == "link" && c.Attributes["href"] != null) { s.Link = c.Attributes["href"].Value; break; }
-                string w = Child(n, "pubDate"); if (w.Length == 0) w = Child(n, "published"); if (w.Length == 0) w = Child(n, "updated"); w = w.Trim().Replace(" EST", " -0500").Replace(" EDT", " -0400"); DateTime t; if (DateTime.TryParse(w, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t)) s.When = t; if (s.Title.Length > 0) l.Add(s); if (l.Count == 20) break;
+                string w = Child(n, "pubDate"); if (w.Length == 0) w = Child(n, "published"); if (w.Length == 0) w = Child(n, "updated"); w = w.Trim().Replace(" EST", " -0500").Replace(" EDT", " -0400"); DateTime t; if (DateTime.TryParse(w, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t)) s.When = t; s.Summary = Child(n, "description"); if (s.Summary.Length == 0) s.Summary = Child(n, "summary"); foreach (XmlNode c in n.ChildNodes) if ((c.LocalName == "encoded" || c.LocalName == "content") && c.InnerText.Length > s.Body.Length) s.Body = c.InnerText; s.Image = Picture(n); if (s.Image.Length == 0) { Match i = Regex.Match(s.Body + s.Summary, "<img[^>]*?\\ssrc=[\"']([^\"']+)"); if (i.Success) s.Image = Html.Decode(i.Groups[1].Value); } if (s.Title.Length > 0) l.Add(s); if (l.Count == 60) break;
             }
-            if (l.Count == 0) throw new IOException("This address has no headlines."); return l;
+            if (l.Count == 0) throw new IOException("This address has no headlines."); Predicate<Story> video = delegate(Story s) { return s.Link.IndexOf("/video/") > 0 || s.Link.IndexOf("/videos/") > 0; }; // videos can't play here, so they only fill gaps
+            if (l.Count - l.FindAll(video).Count >= 6) l.RemoveAll(video); if (l.Count > 20) l.RemoveRange(20, l.Count - 20); return l;
         }
         public static string Ago(DateTime t) { if (t == DateTime.MinValue) return ""; TimeSpan a = DateTime.UtcNow - t; return a.TotalMinutes < 60 ? Math.Max(1, (int)a.TotalMinutes) + " min ago" : a.TotalHours < 24 ? (int)a.TotalHours + " h ago" : (int)a.TotalDays + (a.TotalDays < 2 ? " day ago" : " days ago"); }
         public static void Open(string link) { Uri u; if (Uri.TryCreate(link, UriKind.Absolute, out u) && (u.Scheme == "http" || u.Scheme == "https")) Shell.Start(null, u.AbsoluteUri, "", null, null); }

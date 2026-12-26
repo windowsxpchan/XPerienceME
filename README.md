@@ -23,7 +23,7 @@
   <a href="#-build-it-yourself">Build</a>
 </p>
 
-**XPerienceME gives Windows XP a new shell.** It replaces the taskbar, Start menu, desktop, file explorer, Run dialog and Control Panel with modern ones written in C#, and keeps the XP features underneath. It is one program of under 500 KB that needs only .NET 2.0.
+**XPerienceME gives Windows XP a new shell.** It replaces the taskbar, Start menu, desktop, file explorer, Run dialog and Control Panel with modern ones written in C#, and keeps the XP features underneath. It is one program of under 600 KB that needs only .NET 2.0.
 
 > [!WARNING]
 > **This is an alpha.** It is tested on a Windows XP SP3 virtual machine. Real hardware, several monitors and XP SP2 are untested, so try it in a virtual machine first.
@@ -42,8 +42,12 @@
 <td><img src="docs/logon.png" alt="Logon screen"><br><b>🔑 Logon and boot screens</b><br>Four styles of each, which you can turn on or off.</td>
 </tr>
 <tr>
-<td><img src="docs/widgets.png" alt="The widgets panel with weather, news, computer, calendar and photo cards"><br><b>🌦️ Widgets</b><br>Weather on the taskbar. Click it for the forecast, news, calendar, photos and how busy your PC is.</td>
+<td><img src="docs/widgets.png" alt="The widgets panel with weather, news, computer, calendar and photo cards"><br><b>🌦️ Widgets</b><br>Weather on the taskbar. Click it for news with pictures, calendar, photos and how busy your PC is.</td>
 <td><img src="docs/toolbars.png" alt="Taskbar toolbars, a file explorer with path buttons and the AutoPlay window"><br><b>🧰 Toolbars and AutoPlay</b><br>Address, Links and your own folders on the taskbar, and a choice of what to do with new discs and drives.</td>
+</tr>
+<tr>
+<td><img src="docs/forecast.png" alt="The forecast window with hourly temperature, chance of rain and ten days"><br><b>⛅ Full forecast</b><br>Click the weather for ten days, hour by hour. Point at the chart for the details.</td>
+<td valign="top"><b>📰 News without a browser</b><br>Click a headline to read the whole story and its pictures in its own window. Change the text size, enlarge or save pictures, and move to the next story with the arrow keys.</td>
 </tr>
 </table>
 
@@ -125,9 +129,9 @@ Windows XP can't blur what is behind a window, so XPerienceME does it. Menus, St
 <details>
 <summary><b>Weather, news and your privacy</b></summary>
 
-Nothing is downloaded until you choose a town or a news source. The town you search for and the place you pick, rounded to about a kilometre, then go to [Open-Meteo](https://open-meteo.com/), which provides the weather data. News comes straight from the source you pick.
+Nothing is downloaded until you choose a town or a news source. The town you search for and the place you pick, rounded to about a kilometre, then go to [Open-Meteo](https://open-meteo.com/), which provides the weather data. News comes straight from the source you pick, and its pictures from wherever that source keeps them. Stories open as plain text and pictures: no scripts from the page ever run.
 
-Windows XP can't open modern secure connections, so these requests are not encrypted. For the same reason only some news feeds work, and many stories won't open in XP's own browser.
+Windows XP can't open modern secure connections, so these requests are not encrypted. For the same reason only some news sites can show whole stories. All the built-in sources can. If you add your own feed and its site refuses, you see the summary instead. Videos and WebP pictures can't be shown.
 
 </details>
 <details>
