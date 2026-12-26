@@ -143,8 +143,8 @@ namespace XPerienceME
         public Rectangle RemainingAll() { return Remaining(null); }
         Rectangle Remaining(AppBar upTo)
         {
-            Rectangle w = Screen.PrimaryScreen.Bounds; if (!Settings.AutoHide) w = Cut(w, bar.EdgeIndex, bar.Home);
-            foreach (AppBar a in bars) { if (a == upTo) break; if (a.Edge >= 0 && Screen.PrimaryScreen.Bounds.IntersectsWith(a.R)) w = Cut(w, a.Edge, a.R); } return w;
+            Rectangle w = Util.Primary; if (!Settings.AutoHide) w = Cut(w, bar.EdgeIndex, bar.Home);
+            foreach (AppBar a in bars) { if (a == upTo) break; if (a.Edge >= 0 && Util.Primary.IntersectsWith(a.R)) w = Cut(w, a.Edge, a.R); } return w;
         }
         static Rectangle Cut(Rectangle w, int e, Rectangle r)
         {

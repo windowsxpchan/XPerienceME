@@ -20,7 +20,7 @@ namespace XPerienceME
         }
         public static ContextMenuStrip Menu()
         {
-            ContextMenuStrip m = new ContextMenuStrip(); m.Renderer = new MenuSkin(); m.Font = Theme.Font; m.ShowImageMargin = true; m.ImageScalingSize = new Size(16, 16);
+            ContextMenuStrip m = new ContextMenuStrip(); MenuSkin skin = new MenuSkin(); m.Renderer = skin; m.Opening += delegate { skin.Snap(); }; m.Disposed += delegate { skin.Clear(); }; m.Font = Theme.Font; m.ShowImageMargin = true; m.ImageScalingSize = new Size(16, 16);
             m.Closed += delegate { System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 2000; t.Tick += delegate { t.Dispose(); m.Dispose(); }; t.Start(); };
             return m;
         }
@@ -38,16 +38,24 @@ namespace XPerienceME
 
     internal class MenuSkin : ToolStripRenderer
     {
-        protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) { using (SolidBrush b = new SolidBrush(Theme.Surface)) e.Graphics.FillRectangle(b, e.AffectedBounds); }
-        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { Theme.Stroke(e.Graphics, Theme.Border, new Rectangle(Point.Empty, e.ToolStrip.Size), 0); }
+        class Sheet { public Rectangle At; public Bitmap Back; } Bitmap behind; readonly System.Collections.Generic.Dictionary<ToolStrip, Sheet> sheets = new System.Collections.Generic.Dictionary<ToolStrip, Sheet>();
+        public void Snap() { Clear(); behind = Glass.Snap(); }
+        public void Clear() { foreach (Sheet s in sheets.Values) if (s.Back != null) s.Back.Dispose(); sheets.Clear(); if (behind != null) behind.Dispose(); behind = null; }
+        protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+        {
+            ToolStrip t = e.ToolStrip; Sheet s; if (!sheets.TryGetValue(t, out s)) sheets[t] = s = new Sheet();
+            if (s.At != t.Bounds) { s.At = t.Bounds; if (s.Back != null) s.Back.Dispose(); s.Back = behind == null ? null : Glass.Behind(behind, t.Bounds, Theme.Surface, Glass.Alpha + 20); int r = Theme.Radius(8); Region old = t.Region; t.Region = r == 0 ? null : new Region(Theme.Round(new RectangleF(0, 0, t.Width, t.Height), r)); if (old != null) old.Dispose(); }
+            if (s.Back != null) e.Graphics.DrawImage(s.Back, new Rectangle(Point.Empty, s.Back.Size)); else using (SolidBrush b = new SolidBrush(Theme.Surface)) e.Graphics.FillRectangle(b, e.AffectedBounds);
+        }
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { Theme.Stroke(e.Graphics, Theme.Border, new Rectangle(Point.Empty, e.ToolStrip.Size), Theme.Radius(8)); }
         protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { }
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
-            if (e.Item.Selected && e.Item.Enabled) Theme.Fill(e.Graphics, Theme.Hover, new Rectangle(3, 1, e.Item.Width - 5, e.Item.Height - 2), Theme.Radius(4));
+            if (e.Item.Selected && e.Item.Enabled) Theme.Fill(e.Graphics, Theme.Hover, new Rectangle(4, 1, e.Item.Width - 7, e.Item.Height - 2), Theme.Radius(5));
         }
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) { e.TextColor = e.Item.Enabled ? Theme.Text : Theme.Mix(Theme.Surface, Theme.Sub, 0.55); base.OnRenderItemText(e); }
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { e.ArrowColor = Theme.Sub; base.OnRenderArrow(e); }
-        protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e) { if (e.Image != null) e.Graphics.DrawImage(e.Image, e.ImageRectangle); }
+        protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e) { if (e.Image != null) { Rectangle r = e.ImageRectangle; r.Offset(3, -2); e.Graphics.DrawImage(e.Image, r); } }
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e) { using (Pen p = new Pen(Theme.Border)) e.Graphics.DrawLine(p, 8, e.Item.Height / 2, e.Item.Width - 8, e.Item.Height / 2); }
     }
 
@@ -57,7 +65,7 @@ namespace XPerienceME
         public Paintable() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true); }
         public virtual void OnTheme() { Font = Theme.Font; Invalidate(); }
         protected Color Under { get { return Parent == null ? Theme.Back : Parent.BackColor; } }
-        protected override void OnPaintBackground(PaintEventArgs e) { using (SolidBrush b = new SolidBrush(Under)) e.Graphics.FillRectangle(b, ClientRectangle); }
+        protected override void OnPaintBackground(PaintEventArgs e) { Color u = Under; if (u.ToArgb() == Theme.Back.ToArgb()) Glass.Fill(this, e.Graphics, e.ClipRectangle, u); else using (SolidBrush b = new SolidBrush(u)) e.Graphics.FillRectangle(b, ClientRectangle); }
         protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hot = down = false; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { down = true; if (CanSelect) Focus(); Invalidate(); } base.OnMouseDown(e); }
@@ -68,6 +76,18 @@ namespace XPerienceME
         protected override void OnTextChanged(EventArgs e) { Invalidate(); base.OnTextChanged(e); }
         protected bool Ring { get { return Focused && ShowFocusCues; } }
     }
+
+    internal class GlassPanel : Panel
+    {
+        public GlassPanel() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); }
+        protected override void OnPaintBackground(PaintEventArgs e) { Glass.Fill(this, e.Graphics, e.ClipRectangle, BackColor); }
+    }
+    internal class GlassFlow : FlowLayoutPanel
+    {
+        public GlassFlow() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); }
+        protected override void OnPaintBackground(PaintEventArgs e) { Glass.Fill(this, e.Graphics, e.ClipRectangle, BackColor); }
+    }
+    internal class GlassPicture : PictureBox { protected override void OnPaintBackground(PaintEventArgs e) { Glass.Fill(this, e.Graphics, e.ClipRectangle, BackColor); } }
 
     internal class FlatButton : Paintable, IButtonControl
     {
@@ -84,12 +104,12 @@ namespace XPerienceME
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics; Rectangle r = ClientRectangle; int rad = Theme.Radius(6);
-            Color face = Primary ? (Dangerous ? Theme.Danger : Theme.Accent) : Theme.Surface, fg = Primary ? Theme.On(face) : Theme.Text;
-            if (!Enabled) { fg = Theme.Mix(Theme.Surface, Theme.Sub, 0.55); face = Primary ? Theme.Border : face; }
+            Color face = Primary ? (Dangerous ? Theme.Danger : Theme.Accent) : Theme.Card, fg = Primary ? Theme.On(face) : Theme.Text;
+            if (!Enabled) { fg = Theme.Mix(Theme.Surface, Theme.Sub, Settings.Glass ? 0.68 : 0.55); face = Primary ? Theme.Border : face; }
             else if (Primary) face = Theme.Mix(face, Color.Black, down ? 0.18 : hot ? 0.08 : 0);
             else if (Toggled) face = Theme.Select; else if (down) face = Theme.Press; else if (hot) face = Theme.Hover;
             if (!Quiet || ((hot || Toggled || down) && Enabled)) Theme.Fill(g, face, r, rad);
-            if (!Quiet && !Primary) Theme.Stroke(g, Theme.Border, r, rad);
+            if (!Quiet && !Primary) Theme.Stroke(g, Theme.CardLine, r, rad);
             if (Ring) Theme.Stroke(g, Primary ? fg : Theme.Accent, Rectangle.Inflate(r, -2, -2), rad);
             int x = AlignLeft ? 10 : 0;
             if (Glyph != null || Icon != null)
@@ -172,7 +192,7 @@ namespace XPerienceME
     /// <summary>Text box with a rounded border and a prompt shown while empty.</summary>
     internal class TextField : Paintable
     {
-        public readonly PromptBox Box = new PromptBox(); public string Glyph; public string Prompt { get { return Box.Prompt; } set { Box.Prompt = value; Box.Invalidate(); } }
+        public readonly PromptBox Box = new PromptBox(); public string Glyph; public bool Pill; public string Prompt { get { return Box.Prompt; } set { Box.Prompt = value; Box.Invalidate(); } }
         public TextField(string prompt, string glyph)
         {
             Prompt = prompt; Glyph = glyph; Box.BorderStyle = BorderStyle.None;  Controls.Add(Box); Height = 30; OnTheme();
@@ -180,14 +200,14 @@ namespace XPerienceME
         }
         public override string Text { get { return Box.Text; } set { Box.Text = value; } }
         public override void OnTheme() { Font = Theme.Font; Box.Font = Theme.Font; Box.BackColor = Theme.Surface; Box.ForeColor = Theme.Text; Place(); Invalidate(); }
-        void Place() { int x = Glyph == null ? 9 : 30; Box.SetBounds(x, (Height - Box.PreferredHeight) / 2 + 1, Math.Max(10, Width - x - 9), Box.PreferredHeight); }
+        void Place() { int x = (Glyph == null ? 9 : 30) + (Pill ? 8 : 0); Box.SetBounds(x, (Height - Box.PreferredHeight) / 2 + 1, Math.Max(10, Width - x - 9), Box.PreferredHeight); }
         protected override void OnResize(EventArgs e) { Place(); base.OnResize(e); }
         protected override void OnMouseDown(MouseEventArgs e) { Box.Focus(); }
         protected override void OnGotFocus(EventArgs e) { Box.Focus(); }
         protected override void OnPaint(PaintEventArgs e)
         {
-            int rad = Theme.Radius(6); Theme.Fill(e.Graphics, Theme.Surface, ClientRectangle, rad); Theme.Stroke(e.Graphics, Box.Focused ? Theme.Accent : Theme.Border, ClientRectangle, rad);
-            if (Glyph != null) Ico.DrawGlyph(e.Graphics, Glyph, new Rectangle(8, 0, 16, Height), 16, Theme.Sub);
+            int rad = Pill && Settings.CornerRadius > 0 ? Height / 2 : Theme.Radius(6); Theme.Fill(e.Graphics, Theme.Surface, ClientRectangle, rad); Theme.Stroke(e.Graphics, Box.Focused ? Theme.Accent : Theme.Border, ClientRectangle, rad);
+            if (Glyph != null) Ico.DrawGlyph(e.Graphics, Glyph, new Rectangle(Pill ? 14 : 8, 0, 16, Height), 16, Theme.Sub);
         }
     }
 
@@ -213,7 +233,7 @@ namespace XPerienceME
     }
 
     /// <summary>Borderless window with a themed title bar, rounded corners, edge resizing and correct maximise behaviour.</summary>
-    internal class ChromeForm : Form, IThemed
+    internal class ChromeForm : Form, IThemed, IGlass
     {
         public const int TitleH = 38;
         public bool Resizable = true, ShowMin = true; public string TitleIcon = "folder"; public string Subtitle = "";
@@ -224,7 +244,17 @@ namespace XPerienceME
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
             Padding = new Padding(6, TitleH, 6, 6); BackColor = Theme.Back; ForeColor = Theme.Text; Font = Theme.Font;
         }
-        public virtual void OnTheme() { BackColor = Theme.Back; ForeColor = Theme.Text; Font = Theme.Font; Shape(); }
+        Bitmap mica; Rectangle micaAt; bool moving;
+        /// <summary>The wallpaper showing through this window. It stays put during a drag and lines up again when the drag ends.</summary>
+        public Bitmap Backdrop()
+        {
+            if (!Settings.Glass || Width < 1 || Height < 1) return null; if (mica != null && mica.Size == Size && (moving || micaAt == Bounds)) return mica;
+            if (mica != null) mica.Dispose(); micaAt = Bounds; return mica = Glass.Under(Bounds, Theme.Back, Glass.Alpha);
+        }
+        protected override void OnPaintBackground(PaintEventArgs e) { Glass.Fill(this, e.Graphics, e.ClipRectangle, BackColor); }
+        protected override void OnLocationChanged(EventArgs e) { base.OnLocationChanged(e); if (!moving && Visible && Settings.Glass) Invalidate(true); }
+        protected override void Dispose(bool d) { base.Dispose(d); if (d && mica != null) { mica.Dispose(); mica = null; } }
+        public virtual void OnTheme() { micaAt = Rectangle.Empty; BackColor = Theme.Back; ForeColor = Theme.Text; Font = Theme.Font; Shape(); }
         protected override CreateParams CreateParams
         {
             get { CreateParams p = base.CreateParams; p.ClassStyle |= 0x20000; p.Style |= 0x80000 | (ShowMin ? 0x20000 : 0) | (Resizable ? 0x10000 : 0); return p; }
@@ -286,6 +316,7 @@ namespace XPerienceME
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == Settings.ChangedMessage) { Settings.Load(); Theme.Apply(); Ui.Restyle(this); SettingsChanged(); }
+            if (m.Msg == 0x231) moving = true; if (m.Msg == 0x232) { moving = false; if (micaAt != Bounds) Invalidate(true); } if (m.Msg == Native.WM_SETTINGCHANGE) { micaAt = Rectangle.Empty; Invalidate(true); }
             if (m.Msg == Native.WM_NCHITTEST)
             {
                 Point p = PointToClient(Native.PointFrom(m.LParam)); const int b = 6;
@@ -318,7 +349,7 @@ namespace XPerienceME
             Text = title; Resizable = false; ShowMin = false; SetIcon(icon); ShowInTaskbar = false; BackColor = Theme.Back;
             int w = 420, tw = w - 100; Size m = TextRenderer.MeasureText(text, Theme.Font, new Size(tw, 2000), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix); int th = Math.Max(48, m.Height + 6);
             ClientSize = new Size(w, TitleH + th + 76);
-            PictureBox p = new PictureBox(); p.Image = Ico.Get(icon, 48); p.SetBounds(22, TitleH + 10, 48, 48); Controls.Add(p);
+            PictureBox p = new GlassPicture(); p.Image = Ico.Get(icon, 48); p.SetBounds(22, TitleH + 10, 48, 48); Controls.Add(p);
             TextLabel l = new TextLabel(text); l.SetBounds(84, TitleH + 14, tw, th); Controls.Add(l);
             FlatButton b = new FlatButton(ok, null, null); b.Primary = true; b.Dangerous = danger; b.Width = Math.Max(90, b.Width); b.DialogResult = DialogResult.OK; Controls.Add(b);
             int x = w - 18 - b.Width; int y = ClientSize.Height - 46;

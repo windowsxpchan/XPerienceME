@@ -114,6 +114,8 @@ namespace XPerienceME
             glyph["left"] = "L 15 5 8 12 15 19";
             glyph["uparrow"] = "L 5 15 12 8 19 15";
             glyph["search"] = "O 10 10 6;L 14.6 14.6 20 20";
+            glyph["note"] = "L 4 4 20 4 20 14 14 20 4 20 4 4;L 20 14 14 14 14 20;L 8 9 16 9";
+            glyph["gear"] = "O 12 12 3;O 12 12 6.6;L 12 2.8 12 5.4;L 12 18.6 12 21.2;L 2.8 12 5.4 12;L 18.6 12 21.2 12;L 5.5 5.5 7.3 7.3;L 16.7 16.7 18.5 18.5;L 5.5 18.5 7.3 16.7;L 16.7 7.3 18.5 5.5";
             glyph["power"] = "A 4.5 5 15 15 -50 280;L 12 3 12 11";
             glyph["restart"] = "A 4.5 4.5 15 15 -40 300;L 20 3.5 19 9 13.6 8;S-;F*;O 12 12 2.4";
             glyph["sleep"] = "C 14 4 5 4 3 17 13 20;C 13 20 17 21 20 18 20.5 15.5;C 20.5 15.5 13 17 10 10 14 4";
@@ -144,6 +146,7 @@ namespace XPerienceME
             glyph["props"] = "O 12 12 8;L 12 11 12 16;S-;F*;O 12 7.8 1.2";
             glyph["open"] = "R 4.5 6 15 13 1.5;L 4.5 10 19.5 10";
             glyph["eject"] = "P 5 13 12 5 19 13;L 5 18 19 18";
+            glyph["tiles"] = "S-;F*;R 3 3 8.2 8.2 2;R 12.8 3 8.2 8.2 2;R 3 12.8 8.2 8.2 2;R 12.8 12.8 8.2 8.2 2";
             glyph["orb"] = "S-;F*;P 3 6.2 10.8 5 10.8 11.4 3 11.6;P 12.2 4.8 21 3.4 21 11.2 12.2 11.4;P 3 12.8 10.8 12.8 10.8 19.2 3 18;P 12.2 12.8 21 12.9 21 20.8 12.2 19.4";
         }
         static void Doc(string n, string band, string mark)
@@ -157,12 +160,12 @@ namespace XPerienceME
         /// <summary>Full-colour icon. The bitmap is shared, so callers must not dispose it.</summary>
         public static Bitmap Get(string name, int size)
         {
-            string key = name + "@" + size; Bitmap b;
+            string key = name + "@" + size + (name == "logo" ? Brand.Key : ""); Bitmap b;
             lock (gate)
             {
                 if (cache.TryGetValue(key, out b)) return b;
                 b = Custom(name, size);
-                if (b == null && name == "logo") using (Stream s = typeof(Ico).Assembly.GetManifestResourceStream("logo.png")) if (s != null) using (Image i = Image.FromStream(s)) b = Resize(i, size, size);
+                if (b == null && name == "logo") b = Brand.Logo(size);
                 if (b == null) { string d; b = Render(color.TryGetValue(name, out d) ? d : color["file"], size, 48, Color.Black, false); }
                 cache[key] = b; return b;
             }

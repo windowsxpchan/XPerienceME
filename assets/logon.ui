@@ -6,15 +6,15 @@
 <style resid=xsbottom>
     element { background: argb(0,0,0,0); fontface: rcstr(2); }
     element [id=atom(options)] { padding: rect(28rp,14rp,28rp,18rp); }
-    button { background: argb(0,0,0,0); fontsize: 11pt; foreground: white; cursor: hand; }
+    button { background: argb(0,0,0,0); fontsize: 11pt; foreground: {TEXT}; cursor: hand; }
     button [mousefocused] { fontstyle: underline; }
     button [keyfocused] { fontstyle: underline; }
-    element [id=atom(instruct)] { contentalign: wrapright; fontsize: 8pt; foreground: rgb(205,216,232); }
+    element [id=atom(instruct)] { contentalign: wrapright; fontsize: 8pt; foreground: {SUB}; }
 </style>
 <style resid=xsleft>
-    element { background: argb(0,0,0,0); fontface: rcstr(2); foreground: white; }
+    element { background: argb(0,0,0,0); fontface: rcstr(2); foreground: {TEXT}; }
     element [id=atom(welcome)] { fontsize: 30pt; contentalign: middlecenter; }
-    element [id=atom(help)] { fontsize: 11pt; contentalign: wrapcenter; foreground: rgb(224,232,244); }
+    element [id=atom(help)] { fontsize: 11pt; contentalign: wrapcenter; foreground: {SUB}; }
 </style>
 <style resid=xsright>
     element { background: argb(0,0,0,0); }
@@ -29,7 +29,7 @@
 <style resid=passwordpaness>
     element { background: argb(0,0,0,0); }
     element [id=atom(passwordpanelayer)] { padding: rect(76rp,0,0,15rp); }
-    element [id=atom(instruct)] { fontface: rcstr(2); fontsize: 8pt; foreground: rgb(224,232,244); padding: rect(3rp,0,0,3rp); }
+    element [id=atom(instruct)] { fontface: rcstr(2); fontsize: 8pt; foreground: {SUB}; padding: rect(3rp,0,0,3rp); }
     edit [id=atom(password)] { background: rcbmp(102,7,255,0,0,1,0); borderthickness: rect(7,5,7,5); passwordcharacter: 9679; fontface: "arial"; fontsize: 12pt; foreground: rgb(24,28,36); }
     button { background: argb(0,0,0,0); cursor: hand; }
     button [id=atom(go)] { margin: rect(6rp,0,0,0); content: rcbmp(103,2,255,28rp,28rp,0,0); }
@@ -56,7 +56,7 @@
             <element id=atom(instruct) layoutpos=right content=rcstr(25) width=300rp/>
         </element>
     </element>
-    <element id=atom(contentcontainer) layout=borderlayout() layoutpos=client>
+    <element id=atom(contentcontainer) layout=borderlayout() {PLACE}>
         <element id=atom(leftpanel) sheet=styleref(xsleft) layout=borderlayout() layoutpos=top>
             <element id=atom(logoarea) layout=borderlayout() layoutpos=top>
                 <element id=atom(product) layoutpos=top height=76rp contentalign=middlecenter content=rcbmp(123,2,255,72,72,0,0)/>

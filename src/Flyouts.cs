@@ -47,12 +47,15 @@ namespace XPerienceME
         public static bool Muted { get { int v = 0, m; return Access(MUTE, false, ref v, out m) && v != 0; } set { int v = value ? 1 : 0, m; Access(MUTE, true, ref v, out m); } }
     }
 
-    internal class Flyout : Form
+    internal class Flyout : Form, IGlass
     {
-        public Flyout() { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true; AutoScaleMode = AutoScaleMode.None; KeyPreview = true; BackColor = Theme.Surface; ForeColor = Theme.Text; Font = Theme.Font; SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); }
+        public Flyout() { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true; AutoScaleMode = AutoScaleMode.None; KeyPreview = true; BackColor = Theme.Back; ForeColor = Theme.Text; Font = Theme.Font; SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); }
         protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.ExStyle |= Native.WS_EX_TOOLWINDOW; p.ClassStyle |= 0x20000; return p; } }
         protected void Shape() { if (Settings.CornerRadius > 0) Region = new Region(Theme.Round(new RectangleF(0, 0, Width, Height), Settings.CornerRadius)); }
-        public void ShowAt(Taskbar b, Rectangle anchor) { Location = b.PopupAt(Size, anchor); Shape(); Show(); Native.ForceForeground(Handle); }
+        Bitmap back; public Bitmap Backdrop() { return back; }
+        protected override void OnPaintBackground(PaintEventArgs e) { Glass.Fill(this, e.Graphics, e.ClipRectangle, BackColor); }
+        protected override void OnFormClosed(FormClosedEventArgs e) { base.OnFormClosed(e); if (back != null) back.Dispose(); back = null; }
+        public void ShowAt(Taskbar b, Rectangle anchor) { Location = b.PopupAt(Size, anchor); using (Bitmap s = Glass.Snap()) if (s != null) back = Glass.Behind(s, Bounds, Theme.Back, Glass.Alpha); Shape(); Show(); Native.ForceForeground(Handle); }
         protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); if (!IsDisposed && !Disposing) BeginInvoke(new MethodInvoker(Close)); }
         protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Close(); base.OnKeyDown(e); }
         protected override void OnPaint(PaintEventArgs e) { Theme.Stroke(e.Graphics, Theme.Border, ClientRectangle, Settings.CornerRadius); }
@@ -98,13 +101,14 @@ namespace XPerienceME
         }
         protected override bool ShowWithoutActivation { get { return true; } }
         protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.ExStyle |= Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST; p.ClassStyle |= 0x20000; return p; } }
-        public static void Show(string title, string text, string icon, Image pic, MethodInvoker click, MethodInvoker timeout) { if (Bar == null) return; if (open.Count >= 5) open[0].Close(); Toast n = new Toast(title, text, icon, pic, click, timeout); open.Add(n); Stack(); n.Show(); Native.SetWindowPos(n.Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, 0x13); }
+        public static void Show(string title, string text, string icon, Image pic, MethodInvoker click, MethodInvoker timeout) { if (Bar == null) return; if (open.Count >= 5) open[0].Close(); Toast n = new Toast(title, text, icon, pic, click, timeout); n.behind = Glass.Snap(); open.Add(n); Stack(); n.Show(); Native.SetWindowPos(n.Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, 0x13); }
+        Bitmap behind, back; Rectangle backAt;
         static void Stack() { Rectangle w = Screen.PrimaryScreen.WorkingArea; bool top = Bar.EdgeIndex == 1; int y = top ? w.Top + 10 : w.Bottom - 10; foreach (Toast t in open) { int x = Bar.EdgeIndex == 0 ? w.Left + 10 : w.Right - t.Width - 10; if (!top) y -= t.Height; t.Location = new Point(x, y); if (top) y += t.Height + 8; else y -= 8; } }
-        protected override void OnFormClosed(FormClosedEventArgs e) { t.Dispose(); open.Remove(this); Stack(); base.OnFormClosed(e); }
+        protected override void OnFormClosed(FormClosedEventArgs e) { t.Dispose(); if (behind != null) behind.Dispose(); if (back != null) back.Dispose(); behind = back = null; open.Remove(this); Stack(); base.OnFormClosed(e); }
         protected override void OnMouseUp(MouseEventArgs e) { bool x = e.X > Width - 34 && e.Y < 34; if (!x && !used && click != null) click(); used = true; Close(); }
         protected override void OnPaint(PaintEventArgs e)
         {
-            Graphics g = e.Graphics; g.Clear(Theme.Surface); Theme.Fill(g, icon == "error" ? Theme.Danger : Theme.Accent, new Rectangle(0, 0, 4, Height), 0); Image i = icon != null ? Ico.Get(icon, 32) : pic; if (i != null) g.DrawImage(i, 16 + (32 - Math.Min(32, i.Width)) / 2, 16, Math.Min(32, i.Width), Math.Min(32, i.Height));
+            Graphics g = e.Graphics; if (behind != null && backAt != Bounds) { if (back != null) back.Dispose(); backAt = Bounds; back = Glass.Behind(behind, Bounds, Theme.Surface, Glass.Alpha); } if (back != null) g.DrawImage(back, new Rectangle(Point.Empty, back.Size)); else g.Clear(Theme.Surface); Theme.Fill(g, icon == "error" ? Theme.Danger : Theme.Accent, new Rectangle(0, 0, 4, Height), 0); Image i = icon != null ? Ico.Get(icon, 32) : pic; if (i != null) g.DrawImage(i, 16 + (32 - Math.Min(32, i.Width)) / 2, 16, Math.Min(32, i.Width), Math.Min(32, i.Height));
             int y = 14; if (title.Length > 0) { Theme.Draw(g, title, Theme.Bold, new Rectangle(60, y, Width - 100, 20), Theme.Text, Theme.Left); y += 24; } Theme.Draw(g, text, Theme.Font, new Rectangle(60, y, 262, textH), Theme.Text, Theme.Wrap); Ico.DrawGlyph(g, "close", new Rectangle(Width - 32, 8, 24, 24), 12, Theme.Sub); Theme.Stroke(g, Theme.Border, ClientRectangle, Settings.CornerRadius);
         }
     }
@@ -130,7 +134,7 @@ namespace XPerienceME
 
     internal class RunDialog : ChromeForm
     {
-        const string Key = @"Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU"; readonly TextField box = new TextField("Program, folder, document or web address", null); readonly FlatButton ok, admin, history; readonly PictureBox pic = new PictureBox();
+        const string Key = @"Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU"; readonly TextField box = new TextField("Program, folder, document or web address", null); readonly FlatButton ok, admin, history; readonly PictureBox pic = new GlassPicture();
         public RunDialog() : this(null) { }
         public RunDialog(string preset)
         {

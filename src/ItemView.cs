@@ -103,7 +103,7 @@ namespace XPerienceME
         }
 
         // ---- painting ----
-        protected virtual void PaintBack(Graphics g, Rectangle clip) { using (SolidBrush b = new SolidBrush(BackColor)) g.FillRectangle(b, clip); }
+        protected virtual void PaintBack(Graphics g, Rectangle clip) { if (Settings.Glass && FindForm() is IGlass) { Glass.Fill(this, g, clip, Theme.Back); if (BackColor.ToArgb() == Theme.Surface.ToArgb()) using (SolidBrush v = new SolidBrush(Color.FromArgb(Settings.DarkMode ? 70 : 140, Theme.Surface))) g.FillRectangle(v, clip); return; } using (SolidBrush b = new SolidBrush(BackColor)) g.FillRectangle(b, clip); }
         protected override void OnPaintBackground(PaintEventArgs e) { }
         Image PictureFor(ViewItem i)
         {

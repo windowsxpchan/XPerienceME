@@ -91,7 +91,7 @@ namespace XPerienceME
         public void Add(string t, string i, MethodInvoker go) { Link l = new Link(); l.Text = t; l.Icon = i; l.Go = go; links.Add(l); }
         protected override void OnPaint(PaintEventArgs e)
         {
-            Graphics g = e.Graphics; int y = 6; g.Clear(Theme.Raised); foreach (Link l in links)
+            Graphics g = e.Graphics; int y = 6; if (!Settings.Glass) g.Clear(Theme.Raised); foreach (Link l in links)
             {
                 if (l.Head) { y += 8; Theme.Draw(g, l.Text, Theme.Bold, new Rectangle(14, y, Width - 20, 24), Theme.Accent, Theme.Left); y += 26; continue; } l.R = new Rectangle(6, y, Width - 12, 26); if (links.IndexOf(l) == hotI) Theme.Fill(g, Theme.Hover, l.R, Theme.Radius(5));
                 Rectangle ir = new Rectangle(14, y + 5, 16, 16); g.DrawImage(Ico.Has(l.Icon) ? Ico.Get(l.Icon, 16) : Ico.Glyph(l.Icon, 16, Theme.Text), ir); Theme.Draw(g, l.Text, Theme.Font, new Rectangle(36, y, Width - 44, 26), Theme.Text, Theme.Left); y += 27;
@@ -106,7 +106,7 @@ namespace XPerienceME
 
     internal class ExplorerWindow : ChromeForm
     {
-        readonly ItemView view = new ItemView(); readonly NativeView native = new NativeView(); readonly TaskPane pane = new TaskPane(); readonly FolderTree tree = new FolderTree(); readonly Panel nav = new Panel(), cmd = new Panel(); readonly TextLabel status = new TextLabel("");
+        readonly ItemView view = new ItemView(); readonly NativeView native = new NativeView(); readonly TaskPane pane = new TaskPane(); readonly FolderTree tree = new FolderTree(); readonly Panel nav = new GlassPanel(), cmd = new GlassPanel(); readonly TextLabel status = new TextLabel("");
         readonly TextField address = new TextField("Type a path", "folder"), search = new TextField("Search this folder", "search"); FlatButton back, fwd, up, folders, viewBtn, menuBtn; readonly List<FlatButton> selCmds = new List<FlatButton>(); FlatButton pasteBtn, newBtn;
         readonly List<string> hist = new List<string>(); int pos = -1; string path = "", renameNext, selectNext; FileSystemWatcher watch; readonly System.Windows.Forms.Timer refresh = new System.Windows.Forms.Timer(); volatile int searchId; int loadId; bool searching, isNative;
 

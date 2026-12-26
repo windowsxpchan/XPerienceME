@@ -35,24 +35,42 @@ namespace XPerienceME
     internal static class Settings
     {
         // Appearance
-        public static string Preset = "Luna";
+        public static int Look = 0; // which version of the default look this file was saved with
+        public static string Preset = "Daylight";
         public static bool DarkMode = false;
-        public static string Accent = "#2C6BE0";
-        public static string TaskbarColor = "#1D4FB4";
-        public static string StartButtonColor = "#3F9B3A";
+        public static string Accent = "#2F6BFF";
+        public static string TaskbarColor = "#EDF1F9";
+        public static string StartButtonColor = "#2F6BFF";
         public static string FontName = "";
         public static int FontSize = 9;
-        public static int CornerRadius = 8;
+        public static int CornerRadius = 10;
         public static bool Animations = true;
         public static bool ModernIcons = true;
+        public static string CustomThemes = "";
+        public static bool Glass = true;
+        public static int GlassStrength = 45;
+        public static string OldWallpaper = "";
+        public static int OldWallpaperStyle = 2;
+        // Other programs
+        public static bool MatchWindows = true;
+        public static bool SnapWindows = true;
+        public static bool WindowPreviews = true;
+        public static bool PeekWindows = true;
+        public static bool ScreensFollow = true;
+        public static string PlainPrograms = "";
+        public static bool LogFrames = false; // for bug reports
+        // Logon and boot
+        public static string LogonStyle = "Glass";
+        public static string BootStyle = "Logo";
         // Taskbar
         public static string TaskbarEdge = "Bottom";
-        public static int TaskbarSize = 42;
+        public static int TaskbarSize = 48;
+        public static int TaskbarIconSize = 24;
         public static int TaskbarOpacity = 100;
         public static bool AutoHide = false;
         public static bool AlwaysOnTop = true;
-        public static bool ShowLabels = true;
-        public static bool CenterTasks = false;
+        public static bool ShowLabels = false;
+        public static bool CenterTasks = true;
         public static bool GroupTasks = true;
         public static bool ShowQuickLaunch = true;
         public static bool ShowDesktopButton = true;
@@ -64,12 +82,14 @@ namespace XPerienceME
         public static int TrayVisibleIcons = 5;
         public static string HiddenTrayIcons = "";
         // Start menu
-        public static string StartText = "start";
+        public static string StartText = "";
+        public static bool ModernStart = true;
         public static bool ShowStartText = true;
         public static string StartImage = "";
-        public static int StartWidth = 500;
-        public static int StartHeight = 580;
+        public static int StartWidth = 680;
+        public static int StartHeight = 720;
         public static int StartFrequentCount = 7;
+        public static bool StartRecent = true;
         public static string PinnedPrograms = "";
         public static bool PinsSeeded = false;
         public static string StartLinks = "Documents|Recent|Pictures|Music|Computer|Network|-|Control|Defaults|Connect|Printers|-|Help|Search|Run";
@@ -79,6 +99,8 @@ namespace XPerienceME
         public static string DesktopSystemIcons = "Computer|Documents|Network|Recycle";
         public static int DesktopIconSize = 48;
         public static bool SnapToGrid = true;
+        public static bool ShowNotes = true;
+        public static string NoteStyle = "";
         // File explorer
         public static bool ShowHidden = false;
         public static bool ShowSystemFiles = false;
@@ -142,7 +164,14 @@ namespace XPerienceME
                     else f.SetValue(null, v);
                 }
             }
-            TaskbarSize = Util.Clamp(TaskbarSize, 28, 96); TaskbarOpacity = Util.Clamp(TaskbarOpacity, 40, 100);
+            if (Look < 2)
+            {
+                // Files from before the modern look: keep every choice except the old defaults.
+                if (Util.Same(Preset, "Luna")) { Theme.ApplyPreset(Theme.Presets[0]); if (TaskbarSize == 42) TaskbarSize = 48; if (CornerRadius == 8) CornerRadius = 10; ShowLabels = false; CenterTasks = true; if (StartWidth == 500 && StartHeight == 580) { StartWidth = 640; StartHeight = 600; } }
+                if (Util.Same(StartText, "start")) StartText = ""; PinsSeeded = false; Look = 2;
+            }
+            if (Look < 3) { if (GlassStrength == 72) GlassStrength = 45; if (StartWidth == 640 && StartHeight == 600) { StartWidth = 680; StartHeight = 720; } Look = 3; }
+            TaskbarIconSize = Util.Clamp(TaskbarIconSize, 16, 48); GlassStrength = Util.Clamp(GlassStrength, 5, 95); TaskbarSize = Util.Clamp(TaskbarSize, 28, 96); TaskbarOpacity = Util.Clamp(TaskbarOpacity, 40, 100);
             CornerRadius = Util.Clamp(CornerRadius, 0, 16); FontSize = Util.Clamp(FontSize, 7, 14);
             StartWidth = Util.Clamp(StartWidth, 420, 900); StartHeight = Util.Clamp(StartHeight, 420, 1000);
             StartFrequentCount = Util.Clamp(StartFrequentCount, 0, 20);
@@ -210,12 +239,16 @@ namespace XPerienceME
             StringBuilder s = new StringBuilder(260);
             return Native.SHGetFolderPath(IntPtr.Zero, csidl, IntPtr.Zero, 0, s) == 0 ? s.ToString() : "";
         }
+        /// <summary>The primary monitor. Asks Windows each time, because .NET's own list lags behind a resolution change.</summary>
+        public static Rectangle Primary { get { return new Rectangle(0, 0, Native.GetSystemMetrics(0), Native.GetSystemMetrics(1)); } }
         public static bool ShiftDown { get { return (Native.GetAsyncKeyState(0x10) & 0x8000) != 0; } }
         public static bool Same(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
     }
 
     internal static class Theme
     {
+        /// <summary>Buttons and cards on glass, and their edges.</summary>
+        public static Color Card, CardLine;
         public static Color Back, Surface, Raised, Text, Sub, Border, Accent, OnAccent, Hover, Press, Select, Danger;
         public static Color Bar, BarText, BarHover, BarActive, StartBtn, StartText;
         public static Font Font, Bold, Small, Title, Head;
@@ -226,6 +259,12 @@ namespace XPerienceME
             public Preset(string n, bool d, string a, string b, string s) { Name = n; Dark = d; Accent = a; Bar = b; Start = s; }
         }
         public static readonly Preset[] Presets = {
+            new Preset("Daylight", false, "#2F6BFF", "#EDF1F9", "#2F6BFF"),
+            new Preset("Midnight", true, "#5B8DFF", "#12151C", "#5B8DFF"),
+            new Preset("Aurora", true, "#1FC7A6", "#0F1C22", "#1FC7A6"),
+            new Preset("Orchid", false, "#9A4DDB", "#F4EEF9", "#9A4DDB"),
+            new Preset("Ember", true, "#FF7A45", "#1D1513", "#FF7A45"),
+            new Preset("Forest", false, "#2E8B57", "#EDF4EF", "#2E8B57"),
             new Preset("Luna", false, "#2C6BE0", "#1D4FB4", "#3F9B3A"),
             new Preset("Olive", false, "#6F8A3C", "#59703A", "#B5652B"),
             new Preset("Silver", false, "#5B6B94", "#DDE0EA", "#5F9F5A"),
@@ -238,6 +277,25 @@ namespace XPerienceME
         {
             Settings.Preset = p.Name; Settings.DarkMode = p.Dark; Settings.Accent = p.Accent; Settings.TaskbarColor = p.Bar; Settings.StartButtonColor = p.Start;
         }
+
+        /// <summary>The user's saved themes, one "name;dark;accent;taskbar;start" each.</summary>
+        public static List<Preset> Custom()
+        {
+            List<Preset> l = new List<Preset>(); foreach (string s in Settings.List(Settings.CustomThemes)) { string[] f = s.Split(';'); bool d; if (f.Length == 5 && bool.TryParse(f[1], out d)) l.Add(new Preset(f[0], d, f[2], f[3], f[4])); } return l;
+        }
+        public static void SaveCustom(string name, bool remove)
+        {
+            name = name.Replace('|', ' ').Replace(';', ' ').Trim(); if (name.Length == 0) return; List<string> l = Settings.List(Settings.CustomThemes); l.RemoveAll(delegate(string s) { return Util.Same(s.Split(';')[0], name); });
+            if (!remove) { l.Add(name + ";" + Settings.DarkMode + ";" + Settings.Accent + ";" + Settings.TaskbarColor + ";" + Settings.StartButtonColor); Settings.Preset = name; } Settings.CustomThemes = Settings.Join(l); Settings.Save();
+        }
+        /// <summary>Accepts #RGB, #RRGGBB and both without the #. Returns null for anything else.</summary>
+        public static string CleanHex(string s)
+        {
+            s = s.Trim().TrimStart('#'); if (s.Length != 3 && s.Length != 6) return null; foreach (char c in s) if (!Uri.IsHexDigit(c)) return null;
+            if (s.Length == 3) s = "" + s[0] + s[0] + s[1] + s[1] + s[2] + s[2]; return "#" + s.ToUpperInvariant();
+        }
+        public static Color TitleBack(bool active) { return Mix(Back, active ? Accent : Border, active ? Settings.DarkMode ? .10 : .07 : .12); }
+        public static Color TitleLine(bool active) { return active ? Mix(Border, Accent, .55) : Border; }
 
         public static Color Parse(string s, Color fallback)
         {
@@ -263,6 +321,8 @@ namespace XPerienceME
             Sub = d ? Color.FromArgb(160, 168, 182) : Color.FromArgb(88, 100, 124);
             Border = d ? Color.FromArgb(58, 63, 73) : Color.FromArgb(208, 216, 229);
             Hover = Mix(Surface, Accent, d ? 0.20 : 0.10); Press = Mix(Surface, Accent, d ? 0.34 : 0.22); Select = Mix(Surface, Accent, d ? 0.42 : 0.20);
+            Card = Surface; CardLine = Border;
+            if (Settings.Glass) { Sub = d ? Color.FromArgb(186, 193, 206) : Color.FromArgb(66, 77, 100); Card = Color.FromArgb(d ? 20 : 120, Color.White); CardLine = d ? Color.FromArgb(28, Color.White) : Color.FromArgb(26, 20, 30, 60); Hover = Color.FromArgb(d ? 52 : 36, Accent); Press = Color.FromArgb(d ? 80 : 62, Accent); Select = Color.FromArgb(d ? 100 : 58, Accent); }
             Danger = Color.FromArgb(207, 58, 46);
             Bar = Parse(Settings.TaskbarColor, Color.FromArgb(29, 79, 180)); BarText = On(Bar);
             BarHover = Mix(Bar, BarText, 0.12); BarActive = Mix(Bar, BarText, 0.24);

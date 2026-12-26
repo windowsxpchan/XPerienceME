@@ -57,7 +57,7 @@ namespace XPerienceME
             public Bitmap Paper; protected override void PaintBack(Graphics g, Rectangle clip) { if (Paper != null) { CompositingMode m = g.CompositingMode; g.CompositingMode = CompositingMode.SourceCopy; g.DrawImage(Paper, clip, clip, GraphicsUnit.Pixel); g.CompositingMode = m; } else g.Clear(SystemColors.Desktop); }
         }
         readonly View view = new View(); readonly List<FileSystemWatcher> watch = new List<FileSystemWatcher>(); readonly System.Windows.Forms.Timer refresh = new System.Windows.Forms.Timer(), bin = new System.Windows.Forms.Timer();
-        readonly Dictionary<string, Point> saved = new Dictionary<string, Point>(StringComparer.OrdinalIgnoreCase); string paperKey, renameNext; bool binFull;
+        readonly Dictionary<string, Point> saved = new Dictionary<string, Point>(StringComparer.OrdinalIgnoreCase); string paperKey, renameNext; bool binFull; Notes notes;
         static string PosFile { get { return Path.Combine(Settings.Dir, "desktop-icons.txt"); } }
         public ItemView Icons { get { return view; } }
 
@@ -70,12 +70,13 @@ namespace XPerienceME
             view.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.F5) Reload(); else FileItems.Key(view, e, Places.DesktopDir); };
             refresh.Interval = 300; refresh.Tick += delegate { refresh.Stop(); Reload(); };
             bin.Interval = 5000; bin.Tick += delegate { bool f = Shell.RecycleHasItems(); if (f != binFull) { binFull = f; Reload(); } };
-            LoadPositions(); Fit();
+            LoadPositions(); notes = new Notes(view, delegate { return view.Paper; }); Fit();
         }
+        protected override void Dispose(bool d) { if (d && notes != null) notes.Flush(); base.Dispose(d); }
         protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.ExStyle |= Native.WS_EX_TOOLWINDOW; return p; } }
         protected override void OnLoad(EventArgs e)
         {
-            base.OnLoad(e); binFull = Shell.RecycleHasItems(); Reload(); bin.Start();
+            base.OnLoad(e); binFull = Shell.RecycleHasItems(); Reload(); bin.Start(); notes.Load();
             foreach (string d in new string[] { Places.DesktopDir, Places.CommonDesktop })
                 if (Directory.Exists(d))
                 {
@@ -85,7 +86,7 @@ namespace XPerienceME
         void Changed(object s, FileSystemEventArgs e) { refresh.Stop(); refresh.Start(); }
         public void Fit()
         {
-            Rectangle r = SystemInformation.VirtualScreen; Bounds = r; string key = r + Wallpaper.Current + Wallpaper.Style + SystemColors.Desktop.ToArgb() + Screen.AllScreens.Length;
+            Rectangle r = SystemInformation.VirtualScreen; Bounds = r; string wp = Wallpaper.Current, key = r + wp + (wp.Length > 0 && File.Exists(wp) ? File.GetLastWriteTime(wp).Ticks : 0) + Wallpaper.Style + SystemColors.Desktop.ToArgb() + Screen.AllScreens.Length;
             if (key != paperKey) { paperKey = key; Bitmap old = view.Paper; view.Paper = Wallpaper.Render(r, Screen.AllScreens); if (old != null) old.Dispose(); }
         }
         public void Reload()
@@ -152,13 +153,13 @@ namespace XPerienceME
             }
             ContextMenuStrip m = Ui.Menu(); ToolStripItemCollection t = m.Items; ToolStripMenuItem vw = Ui.Item(t, "View", "grid", null); vw.DropDown.Renderer = m.Renderer;
             foreach (int sz in new int[] { 32, 48, 72, 96 }) { int z = sz; Ui.Check(vw.DropDownItems, sz == 32 ? "Small icons" : sz == 48 ? "Medium icons" : sz == 72 ? "Large icons" : "Extra large icons", Settings.DesktopIconSize == sz, delegate { Settings.DesktopIconSize = z; saved.Clear(); Settings.Save(); }); }
-            Ui.Sep(vw.DropDownItems); Ui.Check(vw.DropDownItems, "Align to grid", Settings.SnapToGrid, delegate { Settings.SnapToGrid = !Settings.SnapToGrid; Settings.Save(); }); Ui.Check(vw.DropDownItems, "Show desktop icons", Settings.ShowDesktopIcons, delegate { Settings.ShowDesktopIcons = !Settings.ShowDesktopIcons; Settings.Save(); });
+            Ui.Sep(vw.DropDownItems); Ui.Check(vw.DropDownItems, "Align to grid", Settings.SnapToGrid, delegate { Settings.SnapToGrid = !Settings.SnapToGrid; Settings.Save(); }); Ui.Check(vw.DropDownItems, "Show desktop icons", Settings.ShowDesktopIcons, delegate { Settings.ShowDesktopIcons = !Settings.ShowDesktopIcons; Settings.Save(); }); if (notes.Count > 0) Ui.Check(vw.DropDownItems, "Show sticky notes", Settings.ShowNotes, delegate { Settings.ShowNotes = !Settings.ShowNotes; Settings.Save(); });
             ToolStripMenuItem so = Ui.Item(t, "Arrange by", "details", null); so.DropDown.Renderer = m.Renderer; for (int k = 0; k < 4; k++) { int c = k; Ui.Item(so.DropDownItems, FileItems.Columns[k], null, delegate { AutoArrange(c); }); }
             Ui.Item(t, "Refresh", "refresh", Reload); Ui.Sep(t); Ui.Item(t, "Paste", "paste", delegate { FileOps.Paste(this, Places.DesktopDir); }).Enabled = FileOps.CanPaste();
-            FileItems.NewMenu(t, view, Places.DesktopDir, delegate(ViewItem n) { renameNext = n.Path; Reload(); });
+            Ui.Item(t, "New sticky note", "note", delegate { notes.Add(at, null); }); FileItems.NewMenu(t, view, Places.DesktopDir, delegate(ViewItem n) { renameNext = n.Path; Reload(); });
             Ui.Sep(t); Ui.Item(t, "Display settings", "display", delegate { Shell.Tool("/control display"); }); Ui.Item(t, "Personalise", "palette", delegate { Shell.Tool("/control personalise"); }); m.Show(at);
         }
-        public void SettingsChanged() { Fit(); Reload(); }
+        public void SettingsChanged() { Fit(); Reload(); notes.Changed(); }
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == Native.WM_WINDOWPOSCHANGING)
