@@ -84,8 +84,31 @@ namespace XPerienceME
         }
         public void Popup(Point at)
         {
-            page = Page.Home; scroll = 0; sel = -1; box.Text = ""; Location = at; if (back != null) back.Dispose(); back = null; if (Modern) { using (Bitmap s = Glass.Snap()) if (s != null) back = Glass.Behind(s, Bounds, Theme.Back, Glass.Alpha); Recent(); } ProgramIndex.Refresh(this, delegate { Seed(); Build(); Invalidate(); }); Build(); closing = false; if (Settings.Animations) Opacity = 0; else Opacity = 1; Show(); Native.ForceForeground(Handle); box.Box.Focus(); if (!Visible) Log.Write("Start closed while opening");
-            if (Settings.Animations) { System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 15; int left = Modern ? 28 : 0, dir = bar.EdgeIndex == 1 ? -1 : 1; if (left > 0) Top = at.Y + left * dir; t.Tick += delegate { Opacity = Math.Min(1, Opacity + .2); left = left * 6 / 10; Top = at.Y + left * dir; if (Opacity >= 1 && left == 0) t.Dispose(); }; t.Start(); }
+            page = Page.Home; scroll = 0; sel = -1; box.Text = ""; Location = at; if (back != null) back.Dispose(); back = null; if (Modern) { using (Bitmap s = Glass.Snap()) if (s != null) back = Glass.Behind(s, Bounds, Theme.Back, Glass.Alpha); Recent(); } Build(); closing = false; Bitmap was = null; if (Settings.Animations) { was = Glass.Shot(Bounds, Size); entering = was; box.Visible = false; } Show(); Native.ForceForeground(Handle); box.Box.Focus(); if (!Visible) Log.Write("Start closed while opening");
+            if (was != null) { using (was) Arrive(was, bar.EdgeIndex == 1 ? -24 : 24); entering = null; box.Visible = true; box.Box.Focus(); Invalidate(true); Update(); }
+            ProgramIndex.Refresh(this, delegate { Seed(); Build(); Invalidate(); });
+        }
+        Bitmap entering; // the screen as it was, while the menu slides in
+        [System.Runtime.InteropServices.DllImport("msimg32")] static extern bool AlphaBlend(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, int sw, int sh, int blend);
+        [System.Runtime.InteropServices.DllImport("gdi32")] static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, int op);
+        [System.Runtime.InteropServices.DllImport("gdi32")] static extern IntPtr CreateCompatibleDC(IntPtr h); [System.Runtime.InteropServices.DllImport("gdi32")] static extern IntPtr CreateDIBSection(IntPtr dc, int[] info, int use, out IntPtr bits, IntPtr map, int at);
+        /// <summary>A picture in ordinary memory: mixing pictures that live on the graphics card is slow.</summary>
+        static IntPtr Plain(int w, int h) { IntPtr bits; return CreateDIBSection(IntPtr.Zero, new int[] { 40, w, -h, 1 | 32 << 16, 0, 0, 0, 0, 0, 0, 0 }, 0, out bits, IntPtr.Zero, 0); } [System.Runtime.InteropServices.DllImport("gdi32")] static extern bool DeleteDC(IntPtr h); [System.Runtime.InteropServices.DllImport("gdi32")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o); [System.Runtime.InteropServices.DllImport("gdi32")] static extern bool DeleteObject(IntPtr o);
+        /// <summary>Fades and slides the menu in. Windows XP is slow at moving see-through windows, so each step is mixed from two pictures and drawn in place. Steps go by the clock: a slow PC shows fewer of them, not a longer animation.</summary>
+        void Arrive(Bitmap was, int far)
+        {
+            const int Long = 170, Copy = 0xCC0020; int W = Width, H = Height; System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew();
+            using (Graphics s = CreateGraphics())
+            {
+                IntPtr to = s.GetHdc(), a = CreateCompatibleDC(to), b = CreateCompatibleDC(to), m = CreateCompatibleDC(to), ha = Plain(W, H), hb = Plain(W, H), hm = Plain(W, H), oa = SelectObject(a, ha), ob = SelectObject(b, hb), om = SelectObject(m, hm);
+                entering = null; using (Graphics g = Graphics.FromHdc(a)) g.DrawImage(was, new Rectangle(0, 0, W, H)); using (Graphics g = Graphics.FromHdc(b)) { OnPaint(new PaintEventArgs(g, ClientRectangle)); box.PaintFace(g); } w.Reset(); w.Start();
+                for (double t = 0; t < 1; )
+                {
+                    long began = w.ElapsedMilliseconds;                     t = Math.Min(1, (w.ElapsedMilliseconds + 8) / (double)Long); double k = 1 - (1 - t) * (1 - t) * (1 - t); int y = (int)Math.Round(far * (1 - k)), top = Math.Max(0, y), h = H - Math.Abs(y);
+                    BitBlt(m, 0, 0, W, H, a, 0, 0, Copy); AlphaBlend(m, 0, top, W, h, b, 0, Math.Max(0, -y), W, h, (int)(255 * Math.Min(1, k * 1.1)) << 16); BitBlt(to, 0, 0, W, H, m, 0, 0, Copy); if (w.ElapsedMilliseconds - began < 6) System.Threading.Thread.Sleep(1);
+                }
+                SelectObject(a, oa); SelectObject(b, ob); SelectObject(m, om); foreach (IntPtr o in new IntPtr[] { ha, hb, hm }) DeleteObject(o); foreach (IntPtr o in new IntPtr[] { a, b, m }) DeleteDC(o); s.ReleaseHdc(to);
+            }
         }
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); ProgramIndex.Refresh(this, delegate { Seed(); Build(); }); }
         static void Seed()
@@ -187,7 +210,7 @@ namespace XPerienceME
         protected override void OnPaintBackground(PaintEventArgs e) { }
         protected override void OnPaint(PaintEventArgs e)
         {
-            if (Modern) { PaintModern(e.Graphics); return; } Graphics g = e.Graphics; g.Clear(Theme.Surface); using (SolidBrush b = new SolidBrush(Theme.Raised)) g.FillRectangle(b, leftW, HeadH, Width - leftW, Height);
+            if (entering != null) { e.Graphics.DrawImage(entering, ClientRectangle); return; } if (Modern) { PaintModern(e.Graphics); return; } Graphics g = e.Graphics; g.Clear(Theme.Surface); using (SolidBrush b = new SolidBrush(Theme.Raised)) g.FillRectangle(b, leftW, HeadH, Width - leftW, Height);
             Rectangle hd = new Rectangle(0, 0, Width, HeadH); using (LinearGradientBrush b = new LinearGradientBrush(hd, Theme.Mix(Theme.Bar, Color.White, .12), Theme.Bar, 0f)) g.FillRectangle(b, hd);
             using (GraphicsPath p = Theme.Round(new RectangleF(12, 10, 44, 44), Theme.Radius(8))) { GraphicsState s = g.Save(); g.SetClip(p, CombineMode.Intersect); g.DrawImage(Face(), 12, 10, 44, 44); g.Restore(s); } Theme.Draw(g, Environment.UserName, Theme.Title, new Rectangle(66, 0, Width - 80, HeadH), Theme.BarText, Theme.Left);
             Region clip = g.Clip; for (int i = 0; i < rows.Count; i++) { Row r = rows[i]; bool list = r.Left && !r.Footer; if (list) g.SetClip(listArea); Theme.ClipText = list; PaintRow(g, r, i == sel); Theme.ClipText = false; if (list) g.Clip = clip; }

@@ -182,6 +182,7 @@ namespace XPerienceME
         public string Prompt = "";
         public override Color BackColor { get { return Theme.Surface; } set { base.BackColor = value; } } // always matches the field around it
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); if (TextLength < 2) Invalidate(); }
+        protected override bool ProcessCmdKey(ref Message m, Keys k) { if (k == (Keys.Control | Keys.A)) { SelectAll(); return true; } return base.ProcessCmdKey(ref m, k); } // .NET 2.0 leaves Ctrl+A out
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
@@ -200,6 +201,8 @@ namespace XPerienceME
         }
         public override string Text { get { return Box.Text; } set { Box.Text = value; } }
         public override void OnTheme() { Font = Theme.Font; Box.Font = Theme.Font; Box.BackColor = Theme.Surface; Box.ForeColor = Theme.Text; Place(); Invalidate(); }
+        /// <summary>Draws the empty field into its window's picture.</summary>
+        public void PaintFace(Graphics g) { g.TranslateTransform(Left, Top); OnPaint(new PaintEventArgs(g, ClientRectangle)); g.ResetTransform(); Theme.Draw(g, Box.Prompt, Font, new Rectangle(Left + Box.Left + 2, Top + Box.Top, Box.Width - 2, Box.Height), Theme.Sub, Theme.Left); }
         void Place() { int x = (Glyph == null ? 9 : 30) + (Pill ? 8 : 0); Box.SetBounds(x, (Height - Box.PreferredHeight) / 2 + 1, Math.Max(10, Width - x - 9), Box.PreferredHeight); }
         protected override void OnResize(EventArgs e) { Place(); base.OnResize(e); }
         protected override void OnMouseDown(MouseEventArgs e) { Box.Focus(); }

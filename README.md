@@ -41,6 +41,10 @@
 <td><img src="docs/dark.png" alt="Start menu in a dark theme"><br><b>🌙 Themes</b><br>13 built in, dark mode, any hex colour, and your own saved themes.</td>
 <td><img src="docs/logon.png" alt="Logon screen"><br><b>🔑 Logon and boot screens</b><br>Four styles of each, which you can turn on or off.</td>
 </tr>
+<tr>
+<td><img src="docs/widgets.png" alt="The widgets panel with weather, news, computer, calendar and photo cards"><br><b>🌦️ Widgets</b><br>Weather on the taskbar. Click it for the forecast, news, calendar, photos and how busy your PC is.</td>
+<td><img src="docs/toolbars.png" alt="Taskbar toolbars, a file explorer with path buttons and the AutoPlay window"><br><b>🧰 Toolbars and AutoPlay</b><br>Address, Links and your own folders on the taskbar, and a choice of what to do with new discs and drives.</td>
+</tr>
 </table>
 
 ### 🎨 Pick a colour and everything follows
@@ -57,7 +61,8 @@ The logo, boot screen, logon screen and XPerienceME wallpaper recolour themselve
 | 🧲 **Snap** | Drag a window to an edge or corner, or press Win + arrow keys |
 | 🚀 **Start menu** | Pinned programs, recent files, instant search and your choice of places, or a classic two-column layout |
 | 📌 **Taskbar** | Any screen edge and size, auto-hide, grouping, Quick Launch, notification icons, calendar and volume |
-| 📁 **File explorer** | Icons, tiles, list, details and thumbnails, task pane, folder tree and search |
+| 📁 **File explorer** | A path you can click through, icons, tiles, list, details and thumbnails, task pane, folder tree and search |
+| 💿 **CD writing** | Copy files to a CD drive that can write, then burn them with XP's own wizard. Not tested with a real CD writer yet |
 | ⚙️ **Control Panel** | Rebuilt pages for common settings, plus every original control panel |
 | 🖼️ **Other programs** | Matching title bars, borders and colours |
 | 🧩 **Icon packs** | Export the built-in icons, edit the PNGs, use your own |
@@ -91,7 +96,7 @@ To update, run the new `install.cmd` and choose **Update**. To remove it, use Ad
 | <kbd>Win</kbd>+<kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Snap window | <kbd>Win</kbd>+<kbd>M</kbd> | Minimise all |
 | <kbd>Win</kbd>+<kbd>E</kbd> | My Computer | <kbd>Win</kbd>+<kbd>F</kbd> | Search |
 | <kbd>Win</kbd>+<kbd>R</kbd> | Run | <kbd>Win</kbd>+<kbd>I</kbd> | Control Panel |
-| <kbd>Win</kbd>+<kbd>Pause</kbd> | System | | |
+| <kbd>Win</kbd>+<kbd>Pause</kbd> | System | <kbd>Win</kbd>+<kbd>W</kbd> | Widgets |
 
 Every setting is in **Control Panel**, and in `%APPDATA%\XPerienceME\settings.ini` if you prefer a text file.
 
@@ -118,6 +123,14 @@ Windows XP can't blur what is behind a window, so XPerienceME does it. Menus, St
 
 </details>
 <details>
+<summary><b>Weather, news and your privacy</b></summary>
+
+Nothing is downloaded until you choose a town or a news source. The town you search for and the place you pick, rounded to about a kilometre, then go to [Open-Meteo](https://open-meteo.com/), which provides the weather data. News comes straight from the source you pick.
+
+Windows XP can't open modern secure connections, so these requests are not encrypted. For the same reason only some news feeds work, and many stories won't open in XP's own browser.
+
+</details>
+<details>
 <summary><b>Logon and boot screens</b></summary>
 
 These apply to every account. XPerienceME copies `logonui.exe` and the kernel on your own PC, changes only the copies' pictures, colours and layout, and points Windows at them with the `UIHost` value and an extra `boot.ini` entry. The original entry stays in the boot menu, which shows for 3 seconds. No Microsoft files are included here.
@@ -128,9 +141,8 @@ The classic logon box (used on domains) and the Turn Off dialog on the logon scr
 
 ## 🚧 Not included yet
 
-- Address, Links and custom folder toolbars on the taskbar
-- AutoPlay choices: new drives show a notification, and `autorun.inf` is never run
-- CD burning and Active Desktop
+- Active Desktop
+- Running `autorun.inf`, which is left out on purpose: programs on discs and drives never start by themselves
 - Controls inside other programs, which keep XP's own look and stay light in dark mode
 
 ## 🔧 Build it yourself

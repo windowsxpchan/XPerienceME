@@ -407,7 +407,7 @@ namespace XPerienceME
             if (dir) Ui.Item(t, "Paste into folder", "paste", delegate { FileOps.Paste(v, one); }).Enabled = FileOps.CanPaste();
             Ui.Sep(t); ToolStripMenuItem send = Ui.Item(t, "Send to", "forward", null);
             Ui.Item(send.DropDownItems, "Desktop (create shortcut)", "desktop", delegate { foreach (string s in p) FileOps.MakeShortcut(v, s, Places.DesktopDir); });
-            foreach (DriveInfo d in DriveInfo.GetDrives()) if (d.DriveType == DriveType.Removable || d.DriveType == DriveType.Network) { string root = d.Name; Ui.Item(send.DropDownItems, "Drive " + root, Ico.ForDrive(root), delegate { FileOps.Transfer(v, p.ToArray(), root, false); }); }
+            foreach (DriveInfo d in DriveInfo.GetDrives()) if (d.DriveType == DriveType.Removable || d.DriveType == DriveType.Network || d.DriveType == DriveType.CDRom && Util.Same(d.Name, Burner.Drive)) { string root = d.Name; Ui.Item(send.DropDownItems, "Drive " + root, Ico.ForDrive(root), delegate { FileOps.Transfer(v, p.ToArray(), root, false); }); }
             Ui.Item(send.DropDownItems, "My Documents", "documents", delegate { FileOps.Transfer(v, p.ToArray(), Places.Documents, false); });
             if (Directory.Exists(Places.SendTo)) foreach (string s in Directory.GetFiles(Places.SendTo, "*.lnk")) { string ln = s; string q = ""; foreach (string f in p) q += Util.Quote(f) + " "; Ui.Item(send.DropDownItems, Path.GetFileNameWithoutExtension(ln), null, delegate { Shell.Start(v, ln, q.Trim(), null, null); }); }
             ((ToolStripDropDownMenu)send.DropDown).Renderer = m.Renderer;

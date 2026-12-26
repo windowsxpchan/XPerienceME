@@ -167,12 +167,15 @@ namespace XPerienceME
             int sp = s.IndexOf(' ');
             if (sp > 0) { file = s.Substring(0, sp); args = s.Substring(sp + 1).Trim(); }
         }
+        /// <summary>Turns file:///C:/My%20Files into C:\My Files and leaves everything else alone.</summary>
+        public static string FromUrl(string s) { Uri u; return s.Trim().StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(s.Trim(), UriKind.Absolute, out u) ? u.LocalPath : s; }
         public static bool RunCommand(IWin32Window owner, string cmd, string verb)
         {
             string low = cmd.Trim().ToLowerInvariant();
             if (low == "control" || low == "control.exe") { Tool("/control"); return true; }
             if (low == "explorer" || low == "explorer.exe") { Explore(Places.Documents); return true; }
             string f, a; SplitCommand(cmd, out f, out a);
+            string to = a.Trim().Trim('"'); if (verb == null && (Util.Same(f, "explorer") || Util.Same(f, "explorer.exe")) && to.Length > 0 && Directory.Exists(to)) f = to;
             if (Directory.Exists(f) && verb == null) { Explore(Path.GetFullPath(f)); return true; }
             if (f.StartsWith("::")) { Explore(f); return true; }
             return Start(owner, f, a, Places.Documents.Length > 0 ? Environment.GetFolderPath(Environment.SpecialFolder.Personal) : null, verb);
@@ -262,6 +265,8 @@ namespace XPerienceME
         public static void Transfer(IWin32Window owner, string[] files, string dest, bool move)
         {
             if (files.Length == 0) return;
+            // Windows can't copy straight to a blank CD: files wait in a staging folder until the CD Writing Wizard runs.
+            if (dest.Length >= 3 && new DriveInfo(dest).DriveType == DriveType.CDRom && Util.Same(Burner.Drive, dest.Substring(0, 3))) { string stage = Burner.Stage; Background(delegate { if (Op(null, COPY, files, stage, 0x40 | 0x200)) Shell.Explore(stage); }); return; }
             bool sameDir = true; foreach (string f in files) if (!Util.Same((Shell.SafeDir(f) ?? "").TrimEnd('\\'), dest.TrimEnd('\\'))) sameDir = false;
             if (move && sameDir) return;
             // File work runs on its own thread so the shell stays responsive during long copies.

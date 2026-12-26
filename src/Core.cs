@@ -79,8 +79,18 @@ namespace XPerienceME
         public static bool ShowDate = true;
         public static bool ShowSeconds = false;
         public static bool HideTrayOverflow = true;
+        public static bool ShowAddressBar = false;
+        public static bool ShowLinksBar = false;
+        public static string FolderBars = "";
         public static int TrayVisibleIcons = 5;
         public static string HiddenTrayIcons = "";
+        // Widgets
+        public static bool ShowWidgets = true;
+        public static string Widgets = "Weather|News|PC|Calendar|Photos";
+        public static string WeatherPlace = "";
+        public static string WeatherAt = ""; // latitude,longitude
+        public static int WeatherUnits = 0; // 0 follows the Windows region, 1 Celsius, 2 Fahrenheit
+        public static string NewsFeed = "";
         // Start menu
         public static string StartText = "";
         public static bool ModernStart = true;
@@ -119,6 +129,7 @@ namespace XPerienceME
         public static bool WinKeyHotkeys = true;
         public static bool DeviceNotifications = true;
         public static int ToastSeconds = 6;
+        public static string AutoPlay = "";
 
         public static readonly int ChangedMessage = Native.RegisterWindowMessage("XPerienceME.SettingsChanged");
         static string dir;
@@ -372,6 +383,18 @@ namespace XPerienceME
         public const TextFormatFlags Center = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         public const TextFormatFlags Wrap = TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
         public static bool ClipText; // GDI text ignores the Graphics clip unless asked
-        public static void Draw(Graphics g, string s, Font f, Rectangle r, Color c, TextFormatFlags fl) { TextRenderer.DrawText(g, s, f, r, c, ClipText ? fl | TextFormatFlags.PreserveGraphicsClipping : fl); }
+        // Letters such as T start a pixel or two further right than others, and GDI pads each font differently. Lines under each other look uneven unless both are taken out.
+        static readonly Dictionary<string, int> ink = new Dictionary<string, int>();
+        static int Ink(char ch, Font f)
+        {
+            string k = ch + f.Name + f.Size + (int)f.Style; int v; lock (ink) if (ink.TryGetValue(k, out v)) return v; v = 0; int h = f.Height + 4;
+            using (Bitmap b = new Bitmap(h + 8, h)) { using (Graphics g = Graphics.FromImage(b)) { g.Clear(Color.White); TextRenderer.DrawText(g, ch.ToString(), f, new Point(4, 0), Color.Black, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix); } for (int x = 0; x < b.Width; x++) for (int y = 0; y < h; y++) if (b.GetPixel(x, y).G < 170) { v = x - 4; x = b.Width; break; } } lock (ink) ink[k] = v; return v;
+        }
+        public static void Draw(Graphics g, string s, Font f, Rectangle r, Color c, TextFormatFlags fl)
+        {
+            const TextFormatFlags other = TextFormatFlags.HorizontalCenter | TextFormatFlags.Right | TextFormatFlags.WordBreak; if ((fl & other) == 0 && !string.IsNullOrEmpty(s) && (fl & TextFormatFlags.HidePrefix) == 0) { fl |= TextFormatFlags.NoPadding; int d = 3 - Ink(s[0], f); r.X += d; r.Width -= d + 2; }
+            Put(g, s, f, r, c, fl);
+        }
+        static void Put(Graphics g, string s, Font f, Rectangle r, Color c, TextFormatFlags fl) { TextRenderer.DrawText(g, s, f, r, c, ClipText ? fl | TextFormatFlags.PreserveGraphicsClipping : fl); }
     }
 }
