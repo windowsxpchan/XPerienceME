@@ -1,107 +1,149 @@
-<p align="center"><img src="assets/banner.png" alt="XPerienceME: a modern, customisable shell for Windows XP"></p>
+<p align="center"><img src="assets/banner.png" alt="XPerienceME: Windows XP, as if it never stopped evolving"></p>
 
 <p align="center">
-  <img alt="Platform: Windows XP SP2+" src="https://img.shields.io/badge/platform-Windows%20XP%20SP2%2B-1D4FB4">
+  <a href="https://github.com/windowsxpchan/XPerienceME/releases"><img alt="Release" src="https://img.shields.io/github/v/release/windowsxpchan/XPerienceME?include_prereleases&style=for-the-badge&color=2F6BFF"></a>
+  <a href="https://github.com/windowsxpchan/XPerienceME/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/windowsxpchan/XPerienceME/total?style=for-the-badge&color=7A3BFF"></a>
+  <a href="https://github.com/windowsxpchan/XPerienceME/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/windowsxpchan/XPerienceME?style=for-the-badge&color=FFC83D"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2E8B57?style=for-the-badge"></a>
+</p>
+<p align="center">
+  <img alt="Windows XP SP3" src="https://img.shields.io/badge/Windows%20XP-SP3-1D4FB4">
   <img alt=".NET Framework 2.0" src="https://img.shields.io/badge/.NET%20Framework-2.0-6F42C1">
   <img alt="C# 3" src="https://img.shields.io/badge/C%23-3.0-3F9B3A">
-  <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-2C8BC4">
+  <img alt="System files patched: none" src="https://img.shields.io/badge/system%20files%20patched-none-2C8BC4">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-E8772E">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-FFC83D"></a>
 </p>
 
-XPerienceME replaces the Windows XP shell (`explorer.exe`) with a redesigned one written in C#: taskbar, Start menu, desktop, file explorer, Run dialog and Control Panel. It is a single program with no dependencies beyond .NET 2.0.
+<p align="center">
+  <b><a href="https://github.com/windowsxpchan/XPerienceME/releases">Download</a></b> ·
+  <a href="#-highlights">Highlights</a> ·
+  <a href="#-install">Install</a> ·
+  <a href="#-shortcuts">Shortcuts</a> ·
+  <a href="#-how-it-works">How it works</a> ·
+  <a href="#-build-it-yourself">Build</a>
+</p>
 
-> **Alpha.** Tested on a clean Windows XP SP3 virtual machine: install, update, crash recovery, Shift rescue, logon and boot screens, removal and reinstalling all work. Real hardware, several monitors and XP SP2 are untested, so try it in a virtual machine first.
+**XPerienceME gives Windows XP a new shell.** It replaces the taskbar, Start menu, desktop, file explorer, Run dialog and Control Panel with modern ones written in C#, and keeps the XP features underneath. It is one program of under 500 KB that needs only .NET 2.0.
 
-## What you get
+> [!WARNING]
+> **This is an alpha.** It is tested on a Windows XP SP3 virtual machine. Real hardware, several monitors and XP SP2 are untested, so try it in a virtual machine first.
+
+<p align="center"><img src="docs/xp-start.png" width="90%" alt="The Start menu over a file explorer window on Windows XP"></p>
+
+## ✨ Highlights
+
+<table>
+<tr>
+<td width="50%"><img src="docs/peek.png" alt="Aero Peek showing one window, the rest as glass"><br><b>👀 Aero Peek</b><br>Rest on a taskbar button to preview its windows, on a preview to see that window alone, or on the end of the taskbar to see the desktop.</td>
+<td width="50%"><img src="docs/notes.png" alt="Sticky notes and their settings"><br><b>📝 Sticky notes</b><br>Right-click the desktop to add one. Choose its colour, tint, size, font and text colour.</td>
+</tr>
+<tr>
+<td><img src="docs/dark.png" alt="Start menu in a dark theme"><br><b>🌙 Themes</b><br>13 built in, dark mode, any hex colour, and your own saved themes.</td>
+<td><img src="docs/logon.png" alt="Logon screen"><br><b>🔑 Logon and boot screens</b><br>Four styles of each, which you can turn on or off.</td>
+</tr>
+</table>
+
+### 🎨 Pick a colour and everything follows
+
+The logo, boot screen, logon screen and XPerienceME wallpaper recolour themselves to match your theme. Your own wallpaper is never replaced.
+
+<p align="center"><img src="docs/themes.png" alt="Boot screens in four themes: Daylight, Ember, Forest and a custom hex colour"></p>
+
+### And the rest
 
 | | |
 |---|---|
-| **Taskbar** | Window previews and Aero Peek, any screen edge, any size, auto-hide, opacity, grouping, Quick Launch, notification icons, calendar and volume pop-ups |
-| **Start menu** | One sheet of glass with pinned programs, recent files, instant search and your choice of places. A classic two-column layout is included |
-| **Sticky notes** | Right-click the desktop to add one. Colour, tint, size, font and text colour are up to you |
-| **Snap** | Drag a window to an edge or corner, or press Win + arrow keys |
-| **Glass** | Taskbar, windows, menus and pop-ups let a blur of what is behind them through. The strength is adjustable |
-| **Other programs** | Matching title bars, borders and colours, drawn over the window without patching anything |
-| **Desktop** | Wallpaper in BMP, JPG, PNG or GIF, resizable icons, drag and drop, rename in place |
-| **File explorer** | Icons, tiles, list, details and thumbnails, task pane, folder tree, search |
-| **Control Panel** | Rebuilt pages for common settings, plus every original control panel |
-| **Dialogs** | Run (shares XP's history), Turn Off, Log Off, notifications instead of balloons |
-| **Logon screen** | Four styles: Glass, Side panel, Midnight and Daylight |
-| **Boot screen** | Four styles: Logo, Wordmark, Horizon and Orbit |
-| **Themes** | 13 built in, dark mode, any hex colour, your own saved themes, fonts, corner roundness, custom icon packs |
+| 🪟 **Glass** | The taskbar, windows, menus and pop-ups show a blur of what is behind them, as strong as you like |
+| 🧲 **Snap** | Drag a window to an edge or corner, or press Win + arrow keys |
+| 🚀 **Start menu** | Pinned programs, recent files, instant search and your choice of places, or a classic two-column layout |
+| 📌 **Taskbar** | Any screen edge and size, auto-hide, grouping, Quick Launch, notification icons, calendar and volume |
+| 📁 **File explorer** | Icons, tiles, list, details and thumbnails, task pane, folder tree and search |
+| ⚙️ **Control Panel** | Rebuilt pages for common settings, plus every original control panel |
+| 🖼️ **Other programs** | Matching title bars, borders and colours |
+| 🧩 **Icon packs** | Export the built-in icons, edit the PNGs, use your own |
 
-The logo, the logon and boot screens and the XPerienceME wallpaper take on your theme's colours by themselves.
+## 📥 Install
 
-<p align="center"><img src="docs/xp-start.png" width="80%" alt="Start menu over a file explorer window on Windows XP"></p>
+1. Download **XPerienceME.iso** (easiest for a virtual machine) or the **zip** from [Releases](https://github.com/windowsxpchan/XPerienceME/releases). XP's own browser can't open GitHub, so use a newer PC.
+2. Install [.NET Framework 2.0 SP2 or 3.5 SP1](https://dotnet.microsoft.com/download/dotnet-framework) on Windows XP.
+3. Run `install.cmd` from an administrator account and choose **Install**.
+4. Log off and on. That's it.
 
-<p align="center"><img src="docs/peek.png" width="49%" alt="Aero Peek showing one window, the rest as glass"> <img src="docs/notes.png" width="49%" alt="Sticky notes and their settings"></p>
+To update, run the new `install.cmd` and choose **Update**. To remove it, use Add or Remove Programs.
 
-<p align="center"><img src="docs/boot.png" width="49%" alt="Boot screen in a green theme"> <img src="docs/logon.png" width="49%" alt="Logon screen"></p>
-
-<p align="center"><img src="docs/control-panel.png" width="49%" alt="Control Panel"> <img src="docs/dark.png" width="49%" alt="Start menu in a dark theme"></p>
-
-### Keeping XP's own features
-
-Where Windows already does something well, XPerienceME uses it instead of imitating it. Recycle Bin, Network Places, Printers, Fonts and zip folders use Windows' own folder views. **All Windows options** in right-click menus opens the full menu with every installed extension. Shift + right-click goes straight there.
-
-### Not included yet
-
-- Address, Links and custom folder toolbars on the taskbar
-- AutoPlay choices: new drives show a notification, and `autorun.inf` is never run
-- CD burning and Active Desktop
-- Controls inside other programs, which keep XP's own look and stay light in dark mode
-
-## Install
-
-1. Install [.NET Framework 2.0 SP2 or 3.5 SP1](https://dotnet.microsoft.com/download/dotnet-framework) on Windows XP.
-2. Run `install.cmd` from an administrator account and choose **Install**.
-3. Log off and on.
-
-To update, run the new `install.cmd` and choose **Update**.
-
-Setup changes the shell for your account only. Windows Explorer stays installed and no system file is modified.
-
-### Matching other programs
-
-XPerienceME draws its own title bars over those of other programs and changes only settings Windows offers itself: system colours, title bar size and fonts. Your original values are saved first and put back when you turn this off or remove XPerienceME. It is under Control Panel > Personalise, where you can also list programs to leave alone. Programs that draw their own title bars are left as they are.
-
-Windows XP can't blur what is behind a window, so XPerienceME does it: menus, Start and pop-ups use a blurred picture of the screen taken as they open, and windows, the taskbar and title bars use your wallpaper. A preview of a minimised window shows how it last looked.
-
-### Logon and boot screens
-
-These apply to every account, and you can turn each one on or off in Control Panel > Logon and Boot. XPerienceME copies `logonui.exe` and the kernel on your own PC, changes only the copies' pictures, colours and layout, and points Windows at them with the `UIHost` value and an extra `boot.ini` entry. The original entry stays in the boot menu, which shows for 3 seconds.
-
-The classic logon box (used on domains) and the Turn Off dialog on the logon screen keep their XP look. If a Windows update replaces the kernel, turn the boot screen off and on again to rebuild its copy.
-
-### If something goes wrong
+<details>
+<summary><b>🛟 If something goes wrong</b></summary>
 
 - Hold **Shift** from the moment you log on until Explorer appears, to start Windows Explorer instead.
 - Three crashes within a minute start Windows Explorer automatically.
 - Press **Ctrl+Alt+Del**, choose File > New Task and run `C:\WINDOWS\XPerienceME\XPerienceME.exe /disable`.
 - If Windows doesn't start, choose the original entry in the boot menu.
 - `C:\WINDOWS\XPerienceME\XPerienceME.exe /screens off` puts both original screens back.
-- The log is in `%APPDATA%\XPerienceME\log.txt`.
+- The log is in `%APPDATA%\XPerienceME\log.txt`. Please attach it to [bug reports](https://github.com/windowsxpchan/XPerienceME/issues), after checking it for anything private.
 
-## Customise
+</details>
 
-Everything is in **Control Panel**, and also in `%APPDATA%\XPerienceME\settings.ini` if you prefer a text file. To make an icon pack, choose Personalise > Export built-in icons, edit the PNGs and put them in the `Icons` folder there.
+## ⌨️ Shortcuts
 
 | Keys | Action | Keys | Action |
 |---|---|---|---|
-| Win | Start menu | Win+D | Show desktop |
-| Win+E | My Computer | Win+M | Minimise all |
-| Win+R | Run | Win+F | Search |
-| Win+I | Control Panel | Win+Pause | System |
-| Win+arrows | Snap window | | |
+| <kbd>Win</kbd> | Start menu | <kbd>Win</kbd>+<kbd>D</kbd> | Show desktop |
+| <kbd>Win</kbd>+<kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Snap window | <kbd>Win</kbd>+<kbd>M</kbd> | Minimise all |
+| <kbd>Win</kbd>+<kbd>E</kbd> | My Computer | <kbd>Win</kbd>+<kbd>F</kbd> | Search |
+| <kbd>Win</kbd>+<kbd>R</kbd> | Run | <kbd>Win</kbd>+<kbd>I</kbd> | Control Panel |
+| <kbd>Win</kbd>+<kbd>Pause</kbd> | System | | |
 
-## Build
+Every setting is in **Control Panel**, and in `%APPDATA%\XPerienceME\settings.ini` if you prefer a text file.
+
+## 🔍 How it works
+
+No Windows system file is modified, and there is no `uxtheme` patch.
+
+<details>
+<summary><b>The shell</b></summary>
+
+Setup changes the shell for your account only, and Windows Explorer stays installed. Where Windows already does something well, XPerienceME uses it: Recycle Bin, Network Places, Printers, Fonts and zip folders are Windows' own folder views. **All Windows options** in right-click menus opens the full menu with every installed extension, and Shift + right-click goes straight there.
+
+</details>
+<details>
+<summary><b>Matching other programs</b></summary>
+
+XPerienceME draws its own title bars over those of other programs and changes only settings Windows offers itself: system colours, title bar size and fonts. Your original values are saved first and put back when you turn this off or remove XPerienceME. You can list programs to leave alone in Control Panel > Personalise. Programs that draw their own title bars are left as they are.
+
+</details>
+<details>
+<summary><b>Glass and previews on an OS without either</b></summary>
+
+Windows XP can't blur what is behind a window, so XPerienceME does it. Menus, Start and pop-ups use a blurred picture of the screen taken as they open. Windows, the taskbar and title bars use your wallpaper. A preview of a minimised window shows how it last looked.
+
+</details>
+<details>
+<summary><b>Logon and boot screens</b></summary>
+
+These apply to every account. XPerienceME copies `logonui.exe` and the kernel on your own PC, changes only the copies' pictures, colours and layout, and points Windows at them with the `UIHost` value and an extra `boot.ini` entry. The original entry stays in the boot menu, which shows for 3 seconds. No Microsoft files are included here.
+
+The classic logon box (used on domains) and the Turn Off dialog on the logon screen keep their XP look. If a Windows update replaces the kernel, turn the boot screen off and on again to rebuild its copy.
+
+</details>
+
+## 🚧 Not included yet
+
+- Address, Links and custom folder toolbars on the taskbar
+- AutoPlay choices: new drives show a notification, and `autorun.inf` is never run
+- CD burning and Active Desktop
+- Controls inside other programs, which keep XP's own look and stay light in dark mode
+
+## 🛠️ Build it yourself
 
 On Windows 10 or 11 with the .NET Framework 3.5 feature enabled:
 
 ```powershell
-.\build.ps1     # dist\XPerienceME.exe
-.\package.ps1   # dist\XPerienceME.iso, for a virtual machine
+.\build.ps1               # dist\XPerienceME.exe
+.\package.ps1 -NoDotNet   # dist\XPerienceME.iso, for a virtual machine
 ```
 
-XPerienceME is an independent project and is not affiliated with Microsoft. Windows is a trademark of Microsoft Corporation.
+Ideas, bug reports and pull requests are welcome. If XPerienceME made you smile, leave a ⭐.
+
+---
+
+<sub>[MIT licensed](LICENSE). XPerienceME is an independent project and is not affiliated with Microsoft. Windows is a trademark of Microsoft Corporation.</sub>
