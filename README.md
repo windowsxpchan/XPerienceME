@@ -83,7 +83,7 @@ To update, run the new `install.cmd` and choose **Update**. To remove it, use Ad
 
 </details>
 
-## ⌨️ Shortcuts
+## 🎹 Shortcuts
 
 | Keys | Action | Keys | Action |
 |---|---|---|---|
@@ -133,7 +133,7 @@ The classic logon box (used on domains) and the Turn Off dialog on the logon scr
 - CD burning and Active Desktop
 - Controls inside other programs, which keep XP's own look and stay light in dark mode
 
-## 🛠️ Build it yourself
+## 🔧 Build it yourself
 
 On Windows 10 or 11 with the .NET Framework 3.5 feature enabled:
 
