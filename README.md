@@ -64,7 +64,7 @@ The logo, boot screen, logon screen and XPerienceME wallpaper recolour themselve
 | 🪟 **Glass** | The taskbar, windows, menus and pop-ups show a blur of what is behind them, as strong as you like |
 | 🧲 **Snap** | Drag a window to an edge or corner, or press Win + arrow keys |
 | 🚀 **Start menu** | Pinned programs, recent files, instant search and your choice of places, or a classic two-column layout |
-| 📌 **Taskbar** | Any screen edge and size, auto-hide, grouping, Quick Launch, notification icons, calendar and volume |
+| 📌 **Taskbar** | Any screen edge and size, auto-hide, grouping, pinned programs (right-click to pin or unpin), notification icons, calendar and volume |
 | 📁 **File explorer** | A path you can click through, icons, tiles, list, details and thumbnails, task pane, folder tree and search |
 | 💿 **CD writing** | Copy files to a CD drive that can write, then burn them with XP's own wizard. Not tested with a real CD writer yet |
 | ⚙️ **Control Panel** | Rebuilt pages for common settings, plus every original control panel |

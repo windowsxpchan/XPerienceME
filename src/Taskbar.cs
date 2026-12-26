@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 namespace XPerienceME
 {
-    internal class TaskWin { public IntPtr H; public string Title = "", App = ""; public Image Picture; public int Px; public bool Flash; }
+    internal class TaskWin { public IntPtr H; public string Title = "", App = "", Exe, Args = ""; public Image Picture; public int Px; public bool Flash; }
 
     internal static class WindowList
     {
@@ -30,6 +30,45 @@ namespace XPerienceME
         public static string AppOf(IntPtr h) { int pid; Native.GetWindowThreadProcessId(h, out pid); try { using (Process p = Process.GetProcessById(pid)) { if (p.ProcessName != "XPerienceME") return p.ProcessName; string t = Native.WindowText(h); return t == "Run" || t == "Control Panel" ? t : "Explorer"; } } catch (ArgumentException) { return pid.ToString(); } catch (InvalidOperationException) { return pid.ToString(); } }
         public static void Activate(IntPtr h) { if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 9); Native.ForceForeground(Native.GetLastActivePopup(h)); }
         public static void Close(IntPtr h) { Native.PostMessage(h, Native.WM_SYSCOMMAND, new IntPtr(0xF060), IntPtr.Zero); }
+    }
+
+    /// <summary>Programs pinned to the taskbar. Each is a shortcut in Quick Launch, so they are the same ones Windows Explorer shows.</summary>
+    internal static class Pins
+    {
+        static readonly Dictionary<string, string[]> links = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        public static void Forget() { links.Clear(); }
+        static string[] Read(string f) { string[] r; if (!links.TryGetValue(f, out r)) links[f] = r = Util.Same(Path.GetExtension(f), ".lnk") ? new string[] { Shell.LinkTarget(f), Shell.LinkArgs(f) } : new string[] { "", "" }; return r; }
+        /// <summary>The program behind a window, or null when starting it again would not bring the same thing back.</summary>
+        public static string Program(IntPtr h, out string args)
+        {
+            args = ""; int pid; Native.GetWindowThreadProcessId(h, out pid); string exe;
+            try { using (Process p = Process.GetProcessById(pid)) exe = p.MainModule.FileName; } catch (ArgumentException) { return null; } catch (InvalidOperationException) { return null; } catch (System.ComponentModel.Win32Exception) { return null; }
+            if (Util.Same(Path.GetFileName(exe), Path.GetFileName(Shell.Exe))) { string t = Native.WindowText(h); args = t == "Control Panel" ? "/control" : t == "Run" ? "/run" : Snap.GetProp(h, "XPerienceME.Explorer") != IntPtr.Zero ? "/explore" : ""; return args.Length > 0 ? Shell.Exe : null; }
+            foreach (string s in new string[] { "rundll32.exe", "java.exe", "javaw.exe", "wscript.exe" }) if (Util.Same(Path.GetFileName(exe), s)) return null; return exe;
+        }
+        public static string NameOf(string exe, string args)
+        {
+            if (args.Length > 0) return args == "/control" ? "Control Panel" : args == "/run" ? "Run" : "File Explorer"; string n = null;
+            try { n = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch (IOException) { } n = n == null ? "" : n.Trim(); foreach (char c in Path.GetInvalidFileNameChars()) n = n.Replace(c, ' '); return n.Length > 0 && n.Length < 60 ? n : Path.GetFileNameWithoutExtension(exe);
+        }
+        static string[] Files() { try { return Directory.Exists(Places.QuickLaunch) ? Directory.GetFiles(Places.QuickLaunch) : new string[0]; } catch (IOException) { return new string[0]; } catch (UnauthorizedAccessException) { return new string[0]; } }
+        public static bool Starts(string f, TaskWin t) { string[] r = Read(f); return t.Exe != null && Util.Same(r[0], t.Exe) && Util.Same(r[1], t.Args); }
+        public static List<string> Matching(string exe, string args) { List<string> l = new List<string>(); foreach (string f in Files()) { string[] r = Read(f); if (Util.Same(r[0], exe) && Util.Same(r[1], args)) l.Add(f); } return l; }
+        /// <summary>The pins that start the same thing as a Start menu shortcut.</summary>
+        public static List<string> Like(string lnk) { string t = Util.Same(Path.GetExtension(lnk), ".lnk") ? Shell.LinkTarget(lnk) : ""; if (t.Length > 0) return Matching(t, Shell.LinkArgs(lnk)); List<string> l = new List<string>(); foreach (string f in Files()) if (Util.Same(Path.GetFileName(f), Path.GetFileName(lnk))) l.Add(f); return l; }
+        public static void Add(string exe, string args, string name)
+        {
+            string from = null; if (args.Length == 0) foreach (ProgramNode n in ProgramIndex.Flat) if (Util.Same(Path.GetExtension(n.Path), ".lnk") && Util.Same(Shell.LinkTarget(n.Path), exe) && Shell.LinkArgs(n.Path).Length == 0) { from = n.Path; break; } // its Start menu shortcut has the better name
+            if (from != null) { AddLink(from); return; }
+            try { Directory.CreateDirectory(Places.QuickLaunch); Shell.CreateLink(FileOps.Unique(Places.QuickLaunch, name, ".lnk"), exe, args, ""); } catch (IOException e) { Log.Error("Pin", e); } catch (UnauthorizedAccessException e) { Log.Error("Pin", e); } catch (COMException e) { Log.Error("Pin", e); } Show();
+        }
+        public static void AddLink(string lnk) { FolderMenu.Link(new string[] { lnk }, Places.QuickLaunch); Show(); }
+        static void Show() { if (!Settings.ShowQuickLaunch) { Settings.ShowQuickLaunch = true; Settings.Save(); } }
+        /// <summary>Our own icon for a pin, or null for the shortcut's.</summary>
+        public static string Icon(string f)
+        {
+            if (f.EndsWith(".scf", StringComparison.OrdinalIgnoreCase)) return "desktop"; string[] r = Read(f); if (!Util.Same(r[0], Shell.Exe)) return null; return r[1] == "/control" ? "control" : r[1] == "/run" ? "run" : r[1] == "/explore" ? "folder" : null;
+        }
     }
 
     internal class Taskbar : Form
@@ -135,9 +174,12 @@ namespace XPerienceME
                 int left = 4; if (Settings.ShowWidgets) { int ww = WidgetWidth; if (Settings.CenterTasks) { Add("widgets", new Rectangle(4, 4, ww, H - 8), null, WidgetTip); left += ww + 4; } else { r -= ww + 4; Add("widgets", new Rectangle(r, 4, ww, H - 8), null, WidgetTip); } } x = left;
                 bool tight = W < 900; for (int k = bars.Count - 1; k >= 0; k--) { int fw = tight ? 34 : Math.Min(150, TextRenderer.MeasureText(bars[k].Name, Theme.Font).Width + 36); r -= fw + 2; Add("folder", new Rectangle(r, 4, fw, H - 8), bars[k], bars[k].Name); } if (Settings.ShowAddressBar) { int aw = Util.Clamp(W / 6, 120, 220), ah = Math.Min(30, H - 6); r -= aw + 8; box = new Rectangle(r, (H - ah) / 2, aw, ah); }
                 right = r - 10; int fix = st + 4 + (Settings.ShowQuickLaunch && quick.Count > 0 ? quick.Count * qw + 6 : 0), room = right - x - fix, pref = Settings.ShowLabels ? 176 : H; List<List<TaskWin>> g = Grouped(false); if (Settings.GroupTasks && g.Count > 0 && (!Settings.ShowLabels || room / g.Count < Math.Min(pref, 100))) g = Grouped(true);
+                // Without labels a pinned program and its windows share one place, as on newer Windows.
+                Dictionary<string, List<List<TaskWin>>> open = new Dictionary<string, List<List<TaskWin>>>(); List<List<TaskWin>> loose = new List<List<TaskWin>>(g);
+                if (!Settings.ShowLabels && Settings.ShowQuickLaunch) foreach (string q in quick) { string me = q; List<List<TaskWin>> its = loose.FindAll(delegate(List<TaskWin> l) { return Pins.Starts(me, l[0]); }); if (its.Count == 0) continue; open[q] = its; foreach (List<TaskWin> l in its) loose.Remove(l); fix -= qw; room += qw; }
                 int bw = g.Count == 0 ? 0 : Math.Max(24, Math.Min(pref, room / g.Count)); if (Settings.CenterTasks) x = Math.Max(x, Math.Min((W - fix - bw * g.Count) / 2, right - fix - bw * g.Count));
-                Add("start", new Rectangle(x, 4, st, H - 8), null, "Start"); x += st + 4; if (Settings.ShowQuickLaunch && quick.Count > 0) { foreach (string q in quick) { Add("quick", new Rectangle(x, 4, qw - 2, H - 8), q, Path.GetFileNameWithoutExtension(q)); x += qw; } x += 6; }
-                foreach (List<TaskWin> l in g) { Add("task", new Rectangle(x, 4, bw - 3, H - 8), l, TaskTip(l)); x += bw; }
+                Add("start", new Rectangle(x, 4, st, H - 8), null, "Start"); x += st + 4; if (Settings.ShowQuickLaunch && quick.Count > 0) { foreach (string q in quick) { if (open.ContainsKey(q)) { foreach (List<TaskWin> l in open[q]) { Add("task", new Rectangle(x, 4, bw - 3, H - 8), l, TaskTip(l)); x += bw; } continue; } Add("quick", new Rectangle(x, 4, qw - 2, H - 8), q, Path.GetFileNameWithoutExtension(q)); x += qw; } x += 6; }
+                foreach (List<TaskWin> l in loose) { Add("task", new Rectangle(x, 4, bw - 3, H - 8), l, TaskTip(l)); x += bw; }
             }
             if (!box.IsEmpty) address.Bounds = box; address.Visible = !box.IsEmpty;
             hot = zones.Find(delegate(Zone z) { return z.Kind == hk && z.R == hr; }); Invalidate();
@@ -195,7 +237,7 @@ namespace XPerienceME
                         Image sp = StartPicture(); if (sp != null) g.DrawImage(sp, si); else Ico.DrawGlyph(g, "tiles", si, Px, Theme.StartBtn);
                         if (words) using (Font f = StartFont) Theme.Draw(g, Settings.StartText, f, new Rectangle(si.Right + 6, r.Y, r.Right - si.Right - 8, r.Height), Theme.BarText, Theme.Left & ~TextFormatFlags.EndEllipsis);
                         break;
-                    case "quick": if (h) Theme.Fill(g, Theme.BarHover, r, rad); string q = (string)z.Data; int qp = Math.Min(Px, r.Width - 4); Image qi = q.EndsWith(".scf", StringComparison.OrdinalIgnoreCase) ? Ico.Get("desktop", qp) : IconLoader.Request(q, false, qp, false, this, delegate { Invalidate(); }); g.DrawImage(qi, r.X + (r.Width - qp) / 2, r.Y + (r.Height - qp) / 2, qp, qp); break;
+                    case "quick": if (h) Theme.Fill(g, Theme.BarHover, r, rad); string q = (string)z.Data; int qp = Math.Min(Px, r.Width - 4); string own = Pins.Icon(q); Image qi = own != null ? Ico.Get(own, qp) : IconLoader.Request(q, false, qp, false, this, delegate { Invalidate(); }); g.DrawImage(qi, r.X + (r.Width - qp) / 2, r.Y + (r.Height - qp) / 2, qp, qp); break;
                     case "task": PaintTask(g, z, h, rad); break;
                     case "tray": if (h) Theme.Fill(g, Theme.BarHover, r, rad); g.DrawImage(((TrayIcon)z.Data).Picture, r.X + (r.Width - 16) / 2, r.Y + (r.Height - 16) / 2, 16, 16); break;
                     case "volume": if (h) Theme.Fill(g, Theme.BarHover, r, rad); Ico.DrawGlyph(g, Mixer.Muted ? "mute" : "volume", r, 18, Theme.BarText); break;
@@ -230,7 +272,7 @@ namespace XPerienceME
         void SyncTasks()
         {
             List<IntPtr> now = WindowList.All(); bool ch = tasks.RemoveAll(delegate(TaskWin t) { return !now.Contains(t.H); }) > 0;
-            foreach (IntPtr h in now) { IntPtr w = h; TaskWin t = tasks.Find(delegate(TaskWin x) { return x.H == w; }); if (t == null) { t = new TaskWin(); t.H = h; t.App = WindowList.AppOf(h); t.Px = Px; t.Picture = WindowList.Sized(h, Px); tasks.Add(t); ch = true; } if (t.Px != Px || t.Picture == null) { t.Px = Px; t.Picture = WindowList.Sized(h, Px); ch = true; } string s = Native.WindowText(h); if (s != t.Title) { t.Title = s; ch = true; } }
+            foreach (IntPtr h in now) { IntPtr w = h; TaskWin t = tasks.Find(delegate(TaskWin x) { return x.H == w; }); if (t == null) { t = new TaskWin(); t.H = h; t.App = WindowList.AppOf(h); t.Exe = Pins.Program(h, out t.Args); t.Px = Px; t.Picture = WindowList.Sized(h, Px); tasks.Add(t); ch = true; } if (t.Px != Px || t.Picture == null) { t.Px = Px; t.Picture = WindowList.Sized(h, Px); ch = true; } string s = Native.WindowText(h); if (s != t.Title) { t.Title = s; ch = true; } }
             if (ch) LayoutBar();
         }
         void OnFocused(IntPtr h) { if (WindowList.Wanted(h)) { activeWnd = h; TaskWin t = tasks.Find(delegate(TaskWin x) { return x.H == h; }); if (t != null) t.Flash = false; } else if (h != Handle) activeWnd = IntPtr.Zero; Invalidate(); }
@@ -258,8 +300,8 @@ namespace XPerienceME
         // ---- quick launch ----
         void LoadQuick()
         {
-            quick.Clear(); if (!real) return; string d = Places.QuickLaunch; if (!Directory.Exists(d)) return;
-            foreach (string f in Directory.GetFiles(d)) if (!Util.Same(Path.GetFileName(f), "desktop.ini")) quick.Add(f); quick.Sort(StringComparer.CurrentCultureIgnoreCase);
+            quick.Clear(); Pins.Forget(); if (!real) return; string d = Places.QuickLaunch; if (!Directory.Exists(d)) return;
+            foreach (string f in Directory.GetFiles(d)) if (!Util.Same(Path.GetFileName(f), "desktop.ini")) quick.Add(f); Dictionary<string, DateTime> born = new Dictionary<string, DateTime>(); foreach (string f in quick) born[f] = File.GetCreationTimeUtc(f); quick.Sort(delegate(string a, string b) { int c = born[a].CompareTo(born[b]); return c != 0 ? c : string.Compare(a, b, StringComparison.CurrentCultureIgnoreCase); }); // new pins go last
             if (quickWatch == null) { quickWatch = new FileSystemWatcher(d); quickWatch.SynchronizingObject = this; FileSystemEventHandler h = delegate { LoadQuick(); LayoutBar(); }; quickWatch.Created += h; quickWatch.Deleted += h; quickWatch.Renamed += delegate { LoadQuick(); LayoutBar(); }; if (IsHandleCreated) quickWatch.EnableRaisingEvents = true; else Load += delegate { quickWatch.EnableRaisingEvents = true; }; }
         }
         protected override void OnDragOver(DragEventArgs e) { base.OnDragOver(e); Hot(PointToClient(new Point(e.X, e.Y))); e.Effect = hot != null && hot.Kind == "task" ? DragDropEffects.None : e.Data.GetDataPresent(DataFormats.FileDrop) && (hot == null || hot.Kind == "quick" || hot.Kind == "folder") ? e.AllowedEffect & (DragDropEffects.Link | DragDropEffects.Copy) : DragDropEffects.None; }
@@ -303,14 +345,14 @@ namespace XPerienceME
             {
                 if (hot.Kind == "folder") { FolderBar b = (FolderBar)hot.Data; ContextMenuStrip s = Ui.Menu(); Ui.Item(s.Items, "Open folder", "open", delegate { Directory.CreateDirectory(b.Dir); Shell.Explore(b.Dir); }); Ui.Item(s.Items, "Close toolbar", "close", delegate { if (b.Name == "Links" && Util.Same(b.Dir, LinksDir)) { Settings.ShowLinksBar = false; Settings.Save(); } else SetBar(b.Dir, false); }); Popup(s, at); return; }
                 if (hot.Kind == "widgets") { ContextMenuStrip s = Ui.Menu(); if (Weather.Chosen) Ui.Item(s.Items, "Full forecast", "open", delegate { Shell.Tool("/forecast"); }); Ui.Item(s.Items, "Choose a place...", "home", delegate { Shell.Tool("/weather"); }); Ui.Item(s.Items, "Refresh", "refresh", delegate { Weather.Check(true); }).Enabled = Weather.Chosen; Ui.Sep(s.Items); Ui.Item(s.Items, "Hide widgets", "close", delegate { Settings.ShowWidgets = false; Settings.Save(); }); Ui.Item(s.Items, "Widget settings", "gear", delegate { Shell.Tool("/control widgets"); }); Popup(s, at); return; }
-                if (hot.Kind == "quick") { NativeMenu.Show(this, new string[] { (string)hot.Data }, at); return; }
+                if (hot.Kind == "quick") { PinMenu((string)hot.Data, at); return; }
                 if (hot.Kind == "start") { ContextMenuStrip s = Ui.Menu(); Ui.Item(s.Items, "Open", "open", delegate { Shell.Explore(Places.StartMenu); }); Ui.Item(s.Items, "Open All Users", "user", delegate { Shell.Explore(Places.CommonStartMenu); }); Ui.Item(s.Items, "Search...", "search", delegate { Shell.Tool("/search"); }); Ui.Sep(s.Items); Ui.Item(s.Items, "Start menu settings", "start", delegate { Shell.Tool("/control start"); }); Popup(s, at); return; }
                 BarMenu(at); return;
             }
             if (e.Button != MouseButtons.Left) return;
             switch (hot.Kind)
             {
-                case "quick": string q = (string)hot.Data; if (q.EndsWith("Show Desktop.scf", StringComparison.OrdinalIgnoreCase)) ToggleDesktop(); else Shell.Open(null, q); break;
+                case "quick": OpenPin((string)hot.Data); break;
                 case "widgets": ToggleWidgets(); break; case "address": Shell.Tool("/run"); break; case "folder": OpenBar((FolderBar)hot.Data, anchor); break;
                 case "desktop": ToggleDesktop(); break; case "chevron": trayOpen = !trayOpen; LayoutBar(); break; case "clock": new CalendarFlyout().ShowAt(this, anchor); break; case "volume": new VolumeFlyout(delegate { Invalidate(); }).ShowAt(this, anchor); break;
             }
@@ -321,13 +363,35 @@ namespace XPerienceME
             if (b == MouseButtons.Middle) { foreach (TaskWin t in l) WindowList.Close(t.H); return; }
             if (l.Count == 1)
             {
-                TaskWin t = l[0]; if (b == MouseButtons.Right) { Native.ForceForeground(t.H); Native.PostMessage(t.H, 0x313, IntPtr.Zero, Native.LParam(at.X, at.Y)); return; } // the window's own system menu, extras included
+                TaskWin t = l[0]; if (b == MouseButtons.Right) { if (Util.ShiftDown) SystemMenu(t.H, at); else WindowMenu(t, at); return; }
                 if (t.H == activeWnd && !Native.IsIconic(t.H)) Native.ShowWindowAsync(t.H, 6); else WindowList.Activate(t.H); return;
             }
             ContextMenuStrip m = Ui.Menu();
-            if (b == MouseButtons.Right) { Ui.Item(m.Items, "Cascade", null, delegate { Arrange(l, 0); }); Ui.Item(m.Items, "Tile side by side", null, delegate { Arrange(l, 1); }); Ui.Item(m.Items, "Tile stacked", null, delegate { Arrange(l, 2); }); Ui.Item(m.Items, "Minimise group", "min", delegate { foreach (TaskWin t in l) Native.ShowWindowAsync(t.H, 6); }); Ui.Sep(m.Items); Ui.Item(m.Items, "Close group", "close", delegate { foreach (TaskWin t in l) WindowList.Close(t.H); }); }
+            if (b == MouseButtons.Right) { AppItems(m.Items, l[0]); Ui.Item(m.Items, "Cascade", null, delegate { Arrange(l, 0); }); Ui.Item(m.Items, "Tile side by side", null, delegate { Arrange(l, 1); }); Ui.Item(m.Items, "Tile stacked", null, delegate { Arrange(l, 2); }); Ui.Item(m.Items, "Minimise group", "min", delegate { foreach (TaskWin t in l) Native.ShowWindowAsync(t.H, 6); }); Ui.Sep(m.Items); Ui.Item(m.Items, "Close group", "close", delegate { foreach (TaskWin t in l) WindowList.Close(t.H); }); }
             else foreach (TaskWin t in l) { TaskWin w = t; ToolStripMenuItem i = Ui.Item(m.Items, w.Title.Length > 60 ? w.Title.Substring(0, 60) + "..." : w.Title.Replace("&", "&&"), null, delegate { WindowList.Activate(w.H); }); i.Image = w.Picture; } Popup(m, at);
         }
+        /// <summary>The window's own system menu, with anything the program added to it.</summary>
+        static void SystemMenu(IntPtr h, Point at) { Native.ForceForeground(h); Native.PostMessage(h, 0x313, IntPtr.Zero, Native.LParam(at.X, at.Y)); }
+        void WindowMenu(TaskWin t, Point at)
+        {
+            ContextMenuStrip m = Ui.Menu(); AppItems(m.Items, t); IntPtr h = t.H; int style = Native.GetWindowLong(h, Native.GWL_STYLE); bool min = Native.IsIconic(h), max = Native.IsZoomed(h);
+            if (min || max) Ui.Item(m.Items, "Restore", "restore", delegate { Native.ShowWindowAsync(h, 9); Native.ForceForeground(h); }); if (!min && (style & 0x20000) != 0) Ui.Item(m.Items, "Minimise", "min", delegate { Native.ShowWindowAsync(h, 6); }); if (!max && (style & 0x10000) != 0) Ui.Item(m.Items, "Maximise", "max", delegate { Native.ShowWindowAsync(h, 3); Native.ForceForeground(h); });
+            Ui.Item(m.Items, "More window options...", "more", delegate { SystemMenu(h, at); }); Ui.Sep(m.Items); Ui.Item(m.Items, "Close window", "close", delegate { WindowList.Close(h); }); Popup(m, at);
+        }
+        void AppItems(ToolStripItemCollection t, TaskWin w)
+        {
+            string args = w.Args, exe = w.Exe; if (exe == null) return; string name = Pins.NameOf(exe, args); List<string> on = Pins.Matching(exe, args);
+            ToolStripMenuItem i = Ui.Item(t, name.Replace("&", "&&"), null, delegate { Shell.Start(null, exe, args, Shell.SafeDir(exe), null); }); i.Image = w.Picture; i.Font = Theme.Bold; i.ToolTipText = "Open another one";
+            if (on.Count > 0) Ui.Item(t, "Unpin from taskbar", "unpin", delegate { Unpin(on); }); else Ui.Item(t, "Pin to taskbar", "pin", delegate { Pins.Add(exe, args, name); LoadQuick(); LayoutBar(); }); Ui.Sep(t);
+        }
+        void Unpin(List<string> files) { foreach (string f in files) quick.Remove(f); LayoutBar(); FileOps.Recycle(files); }
+        void PinMenu(string f, Point at)
+        {
+            bool scf = f.EndsWith(".scf", StringComparison.OrdinalIgnoreCase); ContextMenuStrip m = Ui.Menu(); Ui.Item(m.Items, scf ? "Show the desktop" : "Open", scf ? "desktop" : "open", delegate { OpenPin(f); }).Font = Theme.Bold;
+            if (!scf) Ui.Item(m.Items, "Run as...", "user", delegate { Shell.Start(null, f, "", null, "runas"); }); Ui.Sep(m.Items); Ui.Item(m.Items, "Unpin from taskbar", "unpin", delegate { Unpin(new List<string>(new string[] { f })); }); Ui.Sep(m.Items);
+            Ui.Item(m.Items, "All Windows options...", "more", delegate { NativeMenu.Show(this, new string[] { f }, at); }); Ui.Item(m.Items, "Properties", "props", delegate { Shell.Start(null, f, null, null, "properties"); }); Popup(m, at);
+        }
+        void OpenPin(string q) { if (q.EndsWith("Show Desktop.scf", StringComparison.OrdinalIgnoreCase)) ToggleDesktop(); else Shell.Open(null, q); }
         static void Arrange(List<TaskWin> l, int how)
         {
             IntPtr mem = Marshal.AllocHGlobal(4 * l.Count); try { for (int i = 0; i < l.Count; i++) { if (Native.IsIconic(l[i].H)) Native.ShowWindow(l[i].H, 9); Marshal.WriteInt32(mem, i * 4, (int)l[i].H); } if (how == 0) Native.CascadeWindows(IntPtr.Zero, 2, IntPtr.Zero, l.Count, mem); else Native.TileWindows(IntPtr.Zero, how == 1 ? 0u : 1u, IntPtr.Zero, l.Count, mem); } finally { Marshal.FreeHGlobal(mem); }

@@ -235,7 +235,7 @@ namespace XPerienceME
     // ---- Shell COM interfaces ------------------------------------------------------------
 
     [ComImport, Guid("000214E6-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IShellFolder
+    internal interface IShellFolder // arrays need LPArray: .NET passes a SAFEARRAY to COM otherwise, which crashes the shell
     {
         [PreserveSig] int ParseDisplayName(IntPtr hwnd, IntPtr bc, [MarshalAs(UnmanagedType.LPWStr)] string name, IntPtr eaten, out IntPtr pidl, IntPtr attrs);
         [PreserveSig] int EnumObjects(IntPtr hwnd, int flags, out IEnumIDList e);
@@ -243,8 +243,8 @@ namespace XPerienceME
         [PreserveSig] int BindToStorage(IntPtr pidl, IntPtr bc, ref Guid iid, out IntPtr ppv);
         [PreserveSig] int CompareIDs(IntPtr l, IntPtr a, IntPtr b);
         [PreserveSig] int CreateViewObject(IntPtr hwnd, ref Guid iid, out IntPtr ppv);
-        [PreserveSig] int GetAttributesOf(int n, [In] IntPtr[] pidls, ref uint attrs);
-        [PreserveSig] int GetUIObjectOf(IntPtr hwnd, int n, [In] IntPtr[] pidls, ref Guid iid, IntPtr res, out IntPtr ppv);
+        [PreserveSig] int GetAttributesOf(int n, [In, MarshalAs(UnmanagedType.LPArray)] IntPtr[] pidls, ref uint attrs);
+        [PreserveSig] int GetUIObjectOf(IntPtr hwnd, int n, [In, MarshalAs(UnmanagedType.LPArray)] IntPtr[] pidls, ref Guid iid, IntPtr res, out IntPtr ppv);
         [PreserveSig] int GetDisplayNameOf(IntPtr pidl, int flags, IntPtr strret);
         [PreserveSig] int SetNameOf(IntPtr hwnd, IntPtr pidl, [MarshalAs(UnmanagedType.LPWStr)] string name, int flags, out IntPtr pidlOut);
     }

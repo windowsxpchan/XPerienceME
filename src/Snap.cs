@@ -9,8 +9,8 @@ namespace XPerienceME
     /// <summary>Snaps windows to halves and quarters of the screen. The size from before is kept on the window itself, so the taskbar and the frame process share it.</summary>
     internal static class Snap
     {
-        [DllImport("user32", CharSet = CharSet.Unicode)] static extern bool SetProp(IntPtr h, string n, IntPtr v);
-        [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr GetProp(IntPtr h, string n);
+        [DllImport("user32", CharSet = CharSet.Unicode)] internal static extern bool SetProp(IntPtr h, string n, IntPtr v);
+        [DllImport("user32", CharSet = CharSet.Unicode)] internal static extern IntPtr GetProp(IntPtr h, string n);
         [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr RemoveProp(IntPtr h, string n);
         public enum Zone { None, Left, Right, TopLeft, TopRight, BottomLeft, BottomRight, Max }
         const string P = "XPerienceME.Snap";

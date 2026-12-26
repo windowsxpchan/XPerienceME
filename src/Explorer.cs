@@ -106,6 +106,7 @@ namespace XPerienceME
 
     internal class ExplorerWindow : ChromeForm
     {
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Snap.SetProp(Handle, "XPerienceME.Explorer", new IntPtr(1)); } // tells the taskbar what to pin
         readonly ItemView view = new ItemView(); readonly NativeView native = new NativeView(); readonly TaskPane pane = new TaskPane(); readonly FolderTree tree = new FolderTree(); readonly Panel nav = new GlassPanel(), cmd = new GlassPanel(); readonly TextLabel status = new TextLabel("");
         readonly TextField address = new TextField("Type a path", "folder"), search = new TextField("Search this folder", "search"); readonly CrumbBar crumbs = new CrumbBar(); FlatButton back, fwd, up, folders, viewBtn, menuBtn; readonly List<FlatButton> selCmds = new List<FlatButton>(); FlatButton pasteBtn, newBtn;
         readonly List<string> hist = new List<string>(); int pos = -1; string path = "", renameNext, selectNext; FileSystemWatcher watch; readonly System.Windows.Forms.Timer refresh = new System.Windows.Forms.Timer(); volatile int searchId; int loadId; bool searching, isNative;

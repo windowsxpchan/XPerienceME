@@ -125,6 +125,18 @@ namespace XPerienceME
             catch (IOException) { return ""; }
             catch (UnauthorizedAccessException) { return ""; }
         }
+        public static string LinkArgs(string lnk)
+        {
+            try
+            {
+                IShellLinkW l = (IShellLinkW)new ShellLinkObject();
+                try { ((System.Runtime.InteropServices.ComTypes.IPersistFile)l).Load(lnk, 0); StringBuilder s = new StringBuilder(1024); l.GetArguments(s, 1024); return s.ToString().Trim(); }
+                finally { Marshal.ReleaseComObject(l); }
+            }
+            catch (COMException) { return ""; }
+            catch (IOException) { return ""; }
+            catch (UnauthorizedAccessException) { return ""; }
+        }
         public static short LinkHotkey(string lnk)
         {
             try
@@ -286,6 +298,8 @@ namespace XPerienceME
             // FOF_NOCONFIRMATION, plus FOF_WANTNUKEWARNING so Windows still warns when the bin can't hold an item.
             Background(delegate { Op(null, DELETE, files, null, (ushort)(0x10 | (permanent ? 0 : 0x40 | 0x4000))); });
         }
+        /// <summary>Moves files to the Recycle Bin without asking first.</summary>
+        public static void Recycle(List<string> files) { if (files.Count > 0) Background(delegate { Op(null, DELETE, files, null, 0x10 | 0x40 | 0x4000); }); }
         public static bool Rename(IWin32Window owner, string path, string newName)
         {
             string dir = Shell.SafeDir(path); newName = newName.Trim();
