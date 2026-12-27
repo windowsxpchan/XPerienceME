@@ -41,22 +41,41 @@ namespace XPerienceME
         [DllImport("kernel32", SetLastError = true)] static extern bool CreatePipe(out IntPtr r, out IntPtr w, ref SECURITY s, int size);
         [DllImport("kernel32")] static extern bool SetHandleInformation(IntPtr h, int mask, int flags);
         public delegate void Heard(string session, string method, Dictionary<string, object> args); public event Heard Event; public event MethodInvoker Ended;
-        readonly Control ui; readonly Dictionary<int, Setter<Dictionary<string, object>>> waiting = new Dictionary<int, Setter<Dictionary<string, object>>>(); Process p; FileStream to, from; int last; bool over;
+        readonly Control ui; readonly bool desk; readonly Dictionary<int, Setter<Dictionary<string, object>>> waiting = new Dictionary<int, Setter<Dictionary<string, object>>>(); Process p; FileStream to, from; int last; bool over;
         public static string Home { get { return Path.Combine(Setup.Dir, "Browser"); } }
         public static string Exe { get { return Path.Combine(Home, "chrome.exe"); } }
         public static bool Ready { get { return File.Exists(Exe) && File.Exists(Path.Combine(Home, "installed.txt")); } }
         public static string Version { get { try { return Ready ? FileVersionInfo.GetVersionInfo(Exe).ProductVersion : ""; } catch (IOException) { return ""; } } }
         public static string Profile { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"XPerienceME\Browser"); } }
         public int Pid { get { return p.Id; } }
-        public Engine(Control c) { ui = c; }
+        public Engine(Control c) : this(c, false) { }
+        /// <summary>The desktop has an engine of its own, without a window and with its own profile, so the browser can come and go beside it.</summary>
+        public Engine(Control c, bool desktop) { ui = c; desk = desktop; }
+        static string DeskProfile { get { return Path.Combine(Path.GetDirectoryName(Profile), "Desktop"); } }
 
         /// <summary>A crash can leave the old engine behind, and it would hold on to the profile.</summary>
-        static void Clear() { int s = Process.GetCurrentProcess().SessionId; foreach (Process x in Process.GetProcessesByName("chrome")) using (x) try { if (x.SessionId == s && Util.Same(x.MainModule.FileName, Exe)) { x.Kill(); x.WaitForExit(3000); } } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } }
+        static void Clear(int who)
+        {
+            Dictionary<int, int> up = Parents(); int me = Process.GetCurrentProcess().Id, s = Process.GetCurrentProcess().SessionId, shell = 0; if (Native.GetShellWindow() != IntPtr.Zero) Native.GetWindowThreadProcessId(Native.GetShellWindow(), out shell); Dictionary<int, Process> ours = new Dictionary<int, Process>();
+            foreach (Process x in Process.GetProcessesByName("chrome")) { bool keep = false; try { keep = x.SessionId == s && Util.Same(x.MainModule.FileName, Exe); if (keep) ours[x.Id] = x; } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } if (!keep) x.Dispose(); }
+            foreach (KeyValuePair<int, Process> k in ours) using (k.Value)
+            {
+                int top = k.Key, owner; for (int i = 0; i < 20 && up.TryGetValue(top, out owner) && ours.ContainsKey(owner) && owner != top; i++) top = owner; if (!up.TryGetValue(top, out owner)) owner = 0;
+                if (who == ForBrowser && owner == shell && shell != 0 || who == ForDesktop && owner != me && up.ContainsKey(owner)) continue; try { k.Value.Kill(); k.Value.WaitForExit(3000); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
+            }
+        }
+        const int ForBrowser = 0, ForDesktop = 1, All = 2;
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct ENTRY { public int size, usage, pid; public IntPtr heap; public int module, threads, parent, pri, flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string exe; }
+        [DllImport("kernel32")] static extern IntPtr CreateToolhelp32Snapshot(int what, int pid);
+        [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr h, ref ENTRY e);
+        [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr h, ref ENTRY e);
+        /// <summary>Every running program and the one that started it.</summary>
+        static Dictionary<int, int> Parents() { Dictionary<int, int> d = new Dictionary<int, int>(); IntPtr h = CreateToolhelp32Snapshot(2, 0); if (h == new IntPtr(-1)) return d; ENTRY e = new ENTRY(); e.size = Marshal.SizeOf(e); for (bool more = Process32FirstW(h, ref e); more; more = Process32NextW(h, ref e)) d[e.pid] = e.parent; Native.CloseHandle(h); return d; }
         public void Start(string url)
         {
-            Clear(); Directory.CreateDirectory(Profile); SECURITY s = new SECURITY(); s.cb = Marshal.SizeOf(s); s.inherit = 1; IntPtr inR, inW, outR, outW; if (!CreatePipe(out inR, out inW, ref s, 0) || !CreatePipe(out outR, out outW, ref s, 0)) throw new IOException("Windows couldn't make a pipe."); SetHandleInformation(inW, 1, 0); SetHandleInformation(outR, 1, 0);
-            Quiet(); ProcessStartInfo i = new ProcessStartInfo(Exe, "--disable-blink-features=AutomationControlled --remote-debugging-pipe --remote-debugging-io-pipes=" + inR + "," + outW + " --user-data-dir=\"" + Profile + "\" --load-extension=\"" + Fix() + "\" --no-first-run --no-default-browser-check --hide-crash-restore-bubble --window-position=-4000,-4000 --window-size=900,600 --process-per-site --disable-features=Translate,CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows" + (Settings.WebGpu && CanGpu ? "" : " --disable-gpu") + " --new-window \"" + url.Replace("\"", "%22") + "\""); i.UseShellExecute = false; i.WorkingDirectory = Home;
-            try { p = Process.Start(i); } finally { Native.CloseHandle(inR); Native.CloseHandle(outW); }
+            Clear(desk ? ForDesktop : ForBrowser); Directory.CreateDirectory(desk ? DeskProfile : Profile); SECURITY s = new SECURITY(); s.cb = Marshal.SizeOf(s); s.inherit = 1; IntPtr inR, inW, outR, outW; if (!CreatePipe(out inR, out inW, ref s, 0) || !CreatePipe(out outR, out outW, ref s, 0)) throw new IOException("Windows couldn't make a pipe."); SetHandleInformation(inW, 1, 0); SetHandleInformation(outR, 1, 0);
+            if (!desk) Quiet(); ProcessStartInfo i = new ProcessStartInfo(Exe, desk ? "--headless --disable-gpu --mute-audio --hide-scrollbars --remote-debugging-pipe --remote-debugging-io-pipes=" + inR + "," + outW + " --user-data-dir=\"" + DeskProfile + "\" --no-first-run --no-default-browser-check --process-per-site --renderer-process-limit=3 --disable-features=Translate --window-size=800,600 " + url : "--disable-blink-features=AutomationControlled --remote-debugging-pipe --remote-debugging-io-pipes=" + inR + "," + outW + " --user-data-dir=\"" + Profile + "\" --load-extension=\"" + Fix() + "\" --no-first-run --no-default-browser-check --hide-crash-restore-bubble --window-position=-4000,-4000 --window-size=900,600 --process-per-site --disable-features=Translate,CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows" + (Settings.WebGpu && CanGpu ? "" : " --disable-gpu") + " --new-window \"" + url.Replace("\"", "%22") + "\""); i.UseShellExecute = false; i.WorkingDirectory = Home;
+            try { p = Process.Start(i); if (desk) try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } } finally { Native.CloseHandle(inR); Native.CloseHandle(outW); }
             to = new FileStream(new SafeFileHandle(inW, true), FileAccess.Write, 1); from = new FileStream(new SafeFileHandle(outR, true), FileAccess.Read, 1); Thread t = new Thread(Listen); t.IsBackground = true; t.Start(); t = new Thread(Calm); t.IsBackground = true; t.Priority = ThreadPriority.Highest; t.Start();
         }
         void Listen()
@@ -122,10 +141,13 @@ namespace XPerienceME
             Native.EnumWindows(delegate(IntPtr h, IntPtr l) { int pid; Native.GetWindowThreadProcessId(h, out pid); if (pid == own && Native.ClassName(h) == "#32770" && Native.WindowText(h).IndexOf("kernel32_progwrp", StringComparison.OrdinalIgnoreCase) >= 0) { Native.ShowWindow(h, 0); Native.PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); } return true; }, IntPtr.Zero);
         }
         /// <summary>Lets the text on plain buttons and fields follow the page. The engine takes those colours from Windows, where the dark style makes them light. A layer loses to any rule of the page itself.</summary>
+        const string Css = "@layer xpme{button:enabled,input:enabled,select:enabled,textarea:enabled{color:light-dark(#000,#fff)}input:not([type=button],[type=submit],[type=reset],[type=image],[type=range],[type=checkbox],[type=radio],[type=color],[type=file]),textarea,select{background-color:light-dark(#fff,#3b3b3b)}input[type=file],input[type=range],input[type=image]{color:inherit}}";
+        /// <summary>The same for pages without that extension.</summary>
+        public static readonly string FixScript = "try{const s=new CSSStyleSheet;s.replaceSync(" + Pack.Quote(Css) + ");document.adoptedStyleSheets=[s,...document.adoptedStyleSheets]}catch(e){}";
         static string Fix()
         {
             string d = Path.Combine(Profile, "Colours"); Directory.CreateDirectory(d); File.WriteAllText(Path.Combine(d, "manifest.json"), "{\"manifest_version\":3,\"name\":\"XPerienceME colours\",\"version\":\"1.0\",\"description\":\"Keeps plain buttons and text boxes readable when Windows uses dark colours.\",\"content_scripts\":[{\"matches\":[\"<all_urls>\"],\"css\":[\"c.css\"],\"all_frames\":true,\"match_about_blank\":true,\"run_at\":\"document_start\"}]}");
-            File.WriteAllText(Path.Combine(d, "c.css"), "@layer xpme{button:enabled,input:enabled,select:enabled,textarea:enabled{color:light-dark(#000,#fff)}input:not([type=button],[type=submit],[type=reset],[type=image],[type=range],[type=checkbox],[type=radio],[type=color],[type=file]),textarea,select{background-color:light-dark(#fff,#3b3b3b)}input[type=file],input[type=range],input[type=image]{color:inherit}}"); return d;
+            File.WriteAllText(Path.Combine(d, "c.css"), Css); return d;
         }
         /// <summary>Lets the engine save its cookies and history before it goes.</summary>
         public void Stop() { Call("Browser.close", null, null, null); over = true; try { for (int i = 0; p != null && i < 500; i++) { if (p.WaitForExit(20)) return; Hush(); } if (p != null) p.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } }
@@ -152,7 +174,7 @@ namespace XPerienceME
         /// <summary>Files stay locked for a moment after the engine is stopped, so this keeps trying for a few seconds.</summary>
         static bool Scrap()
         {
-            Unmark(); for (int i = 0; ; i++) { Clear(); if (!Directory.Exists(Home)) return true; try { Directory.Delete(Home, true); return true; } catch (IOException) { } catch (UnauthorizedAccessException) { } if (i == 25) return false; System.Threading.Thread.Sleep(200); }
+            Unmark(); for (int i = 0; ; i++) { Clear(All); if (!Directory.Exists(Home)) return true; try { Directory.Delete(Home, true); return true; } catch (IOException) { } catch (UnauthorizedAccessException) { } if (i == 25) return false; System.Threading.Thread.Sleep(200); }
         }
         static bool Is64(string f) { using (FileStream s = File.OpenRead(f)) using (BinaryReader r = new BinaryReader(s)) { s.Position = 0x3C; s.Position = r.ReadInt32() + 4; return r.ReadUInt16() != 0x14C; } }
         static void Unzip(string zip, string inside, string dest)

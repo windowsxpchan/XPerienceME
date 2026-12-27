@@ -129,6 +129,13 @@ namespace XPerienceME
         public static bool SnapToGrid = true;
         public static bool ShowNotes = true;
         public static string NoteStyle = "";
+        public static bool ShowWebItems = true;
+        public static string WebPaperUrl = "";
+        public static int WebPaperEvery = 60;
+        public static int WebPaperZoom = 100;
+        public static bool WebPaperOn = false;
+        public static string WebPaperOld = "";
+        public static int WebPaperOldStyle = 2;
         // File explorer
         public static bool ShowHidden = false;
         public static bool ShowSystemFiles = false;
