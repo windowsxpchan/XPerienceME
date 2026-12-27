@@ -180,7 +180,7 @@ namespace XPerienceME
         static void Web(bool on, string zip)
         {
             if (!on) { WebLinks.Restore(); return; }
-            try { if (!Engine.Ready) Engine.Install(zip); WebLinks.Enable(); } catch (IOException e) { throw new IOException("XPerienceME is installed and starts at the next logon, but the browser wasn't added. " + e.Message); }
+            try { if (!Engine.Ready || Engine.Newer() != null) Engine.Install(zip); WebLinks.Enable(); } catch (IOException e) { throw new IOException("XPerienceME is installed and starts at the next logon, but the browser wasn't added. " + e.Message); }
         }
         static void Look(bool on)
         {

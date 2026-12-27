@@ -55,9 +55,9 @@ namespace XPerienceME
         public void Start(string url)
         {
             Clear(); Directory.CreateDirectory(Profile); SECURITY s = new SECURITY(); s.cb = Marshal.SizeOf(s); s.inherit = 1; IntPtr inR, inW, outR, outW; if (!CreatePipe(out inR, out inW, ref s, 0) || !CreatePipe(out outR, out outW, ref s, 0)) throw new IOException("Windows couldn't make a pipe."); SetHandleInformation(inW, 1, 0); SetHandleInformation(outR, 1, 0);
-            Quiet(); ProcessStartInfo i = new ProcessStartInfo(Exe, "--disable-blink-features=AutomationControlled --remote-debugging-pipe --remote-debugging-io-pipes=" + inR + "," + outW + " --user-data-dir=\"" + Profile + "\" --load-extension=\"" + Fix() + "\" --no-first-run --no-default-browser-check --hide-crash-restore-bubble --window-position=-4000,-4000 --window-size=900,600 --process-per-site --disable-features=Translate,CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows" + (Settings.WebGpu ? "" : " --disable-gpu") + " --new-window \"" + url.Replace("\"", "%22") + "\""); i.UseShellExecute = false; i.WorkingDirectory = Home;
+            Quiet(); ProcessStartInfo i = new ProcessStartInfo(Exe, "--disable-blink-features=AutomationControlled --remote-debugging-pipe --remote-debugging-io-pipes=" + inR + "," + outW + " --user-data-dir=\"" + Profile + "\" --load-extension=\"" + Fix() + "\" --no-first-run --no-default-browser-check --hide-crash-restore-bubble --window-position=-4000,-4000 --window-size=900,600 --process-per-site --disable-features=Translate,CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows" + (Settings.WebGpu && CanGpu ? "" : " --disable-gpu") + " --new-window \"" + url.Replace("\"", "%22") + "\""); i.UseShellExecute = false; i.WorkingDirectory = Home;
             try { p = Process.Start(i); } finally { Native.CloseHandle(inR); Native.CloseHandle(outW); }
-            to = new FileStream(new SafeFileHandle(inW, true), FileAccess.Write, 1); from = new FileStream(new SafeFileHandle(outR, true), FileAccess.Read, 1); Thread t = new Thread(Listen); t.IsBackground = true; t.Start();
+            to = new FileStream(new SafeFileHandle(inW, true), FileAccess.Write, 1); from = new FileStream(new SafeFileHandle(outR, true), FileAccess.Read, 1); Thread t = new Thread(Listen); t.IsBackground = true; t.Start(); t = new Thread(Calm); t.IsBackground = true; t.Priority = ThreadPriority.Highest; t.Start();
         }
         void Listen()
         {
@@ -81,6 +81,19 @@ namespace XPerienceME
                 }
                 catch (Exception e) { Log.Error("Browser message", e); } // one odd page must not end every tab
             });
+        }
+        /// <summary>
+        /// The engine draws in a process that puts itself above everything else. Without a graphics card to help, a small loading
+        /// animation then takes a whole one-core computer, and the page behind it, and Windows, stop. There it now goes last, which only costs frames; with more cores it is an equal.
+        /// </summary>
+        void Calm()
+        {
+            ProcessPriorityClass want = Environment.ProcessorCount == 1 ? ProcessPriorityClass.BelowNormal : ProcessPriorityClass.Normal;
+            for (int n = 0; !over; n++)
+            {
+                foreach (Process x in Process.GetProcessesByName("chrome")) using (x) try { if (x.PriorityClass == ProcessPriorityClass.AboveNormal && Util.Same(x.MainModule.FileName, Exe)) x.PriorityClass = want; } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
+                Thread.Sleep(n < 60 ? 250 : 2000);
+            }
         }
         public void Call(string method, Pack args, string session, Setter<Dictionary<string, object>> done)
         {
@@ -118,16 +131,21 @@ namespace XPerienceME
         public void Stop() { Call("Browser.close", null, null, null); over = true; try { for (int i = 0; p != null && i < 500; i++) { if (p.WaitForExit(20)) return; Hush(); } if (p != null) p.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } }
 
         // ---- putting it on the computer ----
-        /// <summary>Supermium's own archive beside the installer or on the desktop, if there is one.</summary>
+        /// <summary>Drawing with the graphics card needs a Microsoft file that only Supermium's own archive has.</summary>
+        public static bool CanGpu { get { return File.Exists(Path.Combine(Home, "d3dcompiler_47.dll")); } }
+        /// <summary>The engine that comes with the installer, unless it is already in place.</summary>
+        public static string Newer() { string f = Find(); if (f == null || !Path.GetFileName(f).StartsWith(Ours, StringComparison.OrdinalIgnoreCase)) return null; try { return Ready && File.ReadAllText(Path.Combine(Home, "installed.txt")).Contains(Path.GetFileName(f)) ? null : f; } catch (IOException) { return null; } }
+        const string Ours = "XPerienceME-browser";
+        /// <summary>The engine beside the installer, or Supermium's own archive there or on the desktop, if there is one.</summary>
         public static string Find()
         {
-            foreach (string d in new string[] { Application.StartupPath, Path.Combine(Application.StartupPath, "redist"), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.Personal) }) try { if (Directory.Exists(d)) { string[] f = Directory.GetFiles(d, "supermium*32*.zip"); if (f.Length > 0) return f[f.Length - 1]; } } catch (IOException) { } catch (UnauthorizedAccessException) { } return null;
+            foreach (string d in new string[] { Application.StartupPath, Path.Combine(Application.StartupPath, "redist"), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.Personal) }) foreach (string name in new string[] { Ours + "*.zip", "supermium*32*.zip" }) try { if (Directory.Exists(d)) { string[] f = Directory.GetFiles(d, name); if (f.Length > 0) return f[f.Length - 1]; } } catch (IOException) { } catch (UnauthorizedAccessException) { } return null;
         }
         /// <summary>Tells an open browser window that its engine is going away on purpose.</summary>
         static void Unmark() { string f = Path.Combine(Home, "installed.txt"); if (File.Exists(f)) File.Delete(f); }
         public static void Install(string zip)
         {
-            string next = Home + ".new"; if (Directory.Exists(next)) Directory.Delete(next, true); Directory.CreateDirectory(next); try { Unzip(zip, "Supermium/", next); if (!File.Exists(Path.Combine(next, "chrome.exe"))) throw new IOException("This isn't Supermium's 32-bit zip file."); if (Is64(Path.Combine(next, "chrome.exe"))) throw new IOException("This is the 64-bit version. Windows XP needs the one with 32 in its name."); if (!Scrap()) throw new IOException("The browser is still in use. Close it and try again."); Directory.Move(next, Home); File.WriteAllText(Path.Combine(Home, "installed.txt"), "Supermium by win32ss, https://github.com/win32ss/supermium\r\nBased on Chromium, Copyright The Chromium Authors. Licences: open chrome://credits in the browser.\r\n"); }
+            string next = Home + ".new"; if (Directory.Exists(next)) Directory.Delete(next, true); Directory.CreateDirectory(next); try { Unzip(zip, "Supermium/", next); if (!File.Exists(Path.Combine(next, "chrome.exe"))) throw new IOException("This isn't Supermium's 32-bit zip file."); if (Is64(Path.Combine(next, "chrome.exe"))) throw new IOException("This is the 64-bit version. Windows XP needs the one with 32 in its name."); if (!Scrap()) throw new IOException("The browser is still in use. Close it and try again."); Directory.Move(next, Home); File.WriteAllText(Path.Combine(Home, "installed.txt"), Path.GetFileName(zip) + "\r\nSupermium by win32ss, https://github.com/win32ss/supermium\r\nBased on Chromium, Copyright The Chromium Authors. Licences: open chrome://credits in the browser, and see the Licences folder here.\r\n"); }
             finally { if (Directory.Exists(next)) Directory.Delete(next, true); }
         }
         public static void Remove() { if (!Scrap()) Setup.TreeLater(Home); }
