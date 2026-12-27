@@ -1,8 +1,9 @@
 using System;
+using System.Text;
+using System.Runtime.InteropServices;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -17,36 +18,57 @@ namespace XPerienceME
     {
         const string Options = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\", Own = @"SOFTWARE\XPerienceME\Programs";
         static readonly string[] names = { "taskmgr.exe", "notepad.exe", "sndvol32.exe", "msinfo32.exe" };
+        public static bool Hooked(string n) { using (RegistryKey k = Registry.LocalMachine.OpenSubKey(Options + n)) { string s = k == null ? null : k.GetValue("Debugger") as string; return s != null && s.EndsWith("/app"); } }
         static string Copies { get { return Path.Combine(Setup.Dir, "Originals"); } }
         static string Copy(string exe) { return Path.Combine(Copies, "Windows " + exe); }
         /// <summary>The program of Windows' that one of our windows stands in for, going by its title.</summary>
-        public static string Behind(string title) { return title == "Task Manager" ? "taskmgr" : title == "System Information" ? "msinfo32" : title.EndsWith(" - Notepad") ? "notepad" : null; }
+        public static string Behind(string title) { return title == "Task Manager" ? "taskmgr" : title.EndsWith(" - Internet") || title == "Internet" ? "iexplore" : title == "System Information" ? "msinfo32" : title.EndsWith(" - Notepad") ? "notepad" : null; }
         public static string Real(string exe)
         {
-            string w = Environment.GetEnvironmentVariable("SystemRoot"); foreach (string f in new string[] { Path.Combine(Environment.SystemDirectory, exe), Path.Combine(w, exe), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles), @"Microsoft Shared\MSInfo\" + exe) }) if (File.Exists(f)) return f; return null;
+            string w = Environment.GetEnvironmentVariable("SystemRoot"); foreach (string f in new string[] { Path.Combine(Environment.SystemDirectory, exe), Path.Combine(w, exe), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles), @"Microsoft Shared\MSInfo\" + exe), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Internet Explorer\" + exe) }) if (File.Exists(f)) return f; return null;
         }
         public static bool On { get { using (RegistryKey k = Registry.LocalMachine.OpenSubKey(Own)) return k != null; } }
         static string Command { get { return "\"" + Path.Combine(Setup.Dir, "XPerienceME.exe") + "\" /app"; } }
         public static void Enable()
         {
-            Setup.RequireXp(); Registry.LocalMachine.CreateSubKey(Own).Close(); Directory.CreateDirectory(Copies); foreach (string n in names)
-            {
-                string f = Real(n); if (f == null) continue; File.Copy(f, Copy(n), true);
-                using (RegistryKey k = Registry.LocalMachine.CreateSubKey(Options + n)) { string was = k.GetValue("Debugger") as string; if (!string.IsNullOrEmpty(was) && !was.EndsWith("/app")) { Log.Write(n + " already has a replacement, left as it is"); continue; } k.SetValue("Debugger", Command); }
-            }
+            Setup.RequireXp(); Registry.LocalMachine.CreateSubKey(Own).Close(); foreach (string n in names) Hook(n);
+        }
+        public static void Hook(string n)
+        {
+            string f = Real(n); if (f == null) return; if (!Util.Same(n, "iexplore.exe")) { Directory.CreateDirectory(Copies); File.Copy(f, Copy(n), true); }
+            using (RegistryKey k = Registry.LocalMachine.CreateSubKey(Options + n)) { string was = k.GetValue("Debugger") as string; if (!string.IsNullOrEmpty(was) && !was.EndsWith("/app")) { Log.Write(n + " already has a replacement, left as it is"); return; } k.SetValue("Debugger", Command); }
+        }
+        public static void Unhook(string n)
+        {
+            bool empty; using (RegistryKey k = Registry.LocalMachine.OpenSubKey(Options + n, true)) { if (k == null) return; string was = k.GetValue("Debugger") as string; if (was != null && was.EndsWith("/app")) k.DeleteValue("Debugger"); empty = k.ValueCount == 0 && k.SubKeyCount == 0; } if (empty) Registry.LocalMachine.DeleteSubKey(Options + n, false);
         }
         public static void Restore()
         {
-            foreach (string n in names)
-            {
-                bool empty; using (RegistryKey k = Registry.LocalMachine.OpenSubKey(Options + n, true)) { if (k == null) continue; string was = k.GetValue("Debugger") as string; if (was != null && was.EndsWith("/app")) k.DeleteValue("Debugger"); empty = k.ValueCount == 0 && k.SubKeyCount == 0; } if (empty) Registry.LocalMachine.DeleteSubKey(Options + n, false);
-            }
+            foreach (string n in names) Unhook(n);
             if (On) Registry.LocalMachine.DeleteSubKeyTree(Own);
         }
         /// <summary>Starts Windows' own program, past the replacement.</summary>
         public static void Original(IWin32Window owner, string exe, string args)
         {
-            string f = On && File.Exists(Copy(exe)) ? Copy(exe) : Real(exe) ?? exe; Shell.Start(owner, f, args.Length > 0 && args[0] != '/' ? "\"" + args + "\"" : args, null, null);
+            if (Util.Same(exe, "iexplore.exe")) { Explorer(args, false); return; }
+            string f = Hooked(exe) && File.Exists(Copy(exe)) ? Copy(exe) : Real(exe) ?? exe; Shell.Start(owner, f, args.Length > 0 && args[0] != '/' && args[0] != '-' && args[0] != '"' ? "\"" + args + "\"" : args, null, null);
+        }
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct STARTUP { public int cb; public string r, desk, title; public int x, y, w, h, cw, ch, fill, flags; public short show, n; public IntPtr r2, i, o, e; }
+        [StructLayout(LayoutKind.Sequential)] struct STARTED { public IntPtr Process, Thread; public int Pid, Tid; }
+        [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateProcess(string app, StringBuilder cmd, IntPtr a, IntPtr b, bool inherit, uint flags, IntPtr env, string dir, ref STARTUP s, out STARTED p);
+        [DllImport("kernel32")] static extern bool DebugSetProcessKillOnExit(bool kill);
+        [DllImport("kernel32")] static extern bool DebugActiveProcessStop(int pid);
+        [DllImport("kernel32")] static extern int ResumeThread(IntPtr t);
+        [DllImport("kernel32")] static extern int WaitForSingleObject(IntPtr h, int ms);
+        /// <summary>
+        /// Internet Explorer only runs from its own folder under its own name, so a copy is no use. Windows skips the replacement
+        /// for a program started by a debugger, so this starts it as one and lets go before it has run anything.
+        /// </summary>
+        static void Explorer(string args, bool wait)
+        {
+            string f = Real("iexplore.exe"); if (f == null) { Log.Write("Internet Explorer isn't installed"); return; } if (args.StartsWith("http", StringComparison.OrdinalIgnoreCase) && args.IndexOf(' ') < 0) args = "\"" + args + "\"";
+            STARTUP s = new STARTUP(); s.cb = Marshal.SizeOf(typeof(STARTUP)); STARTED p; if (!CreateProcess(f, new StringBuilder("\"" + f + "\" " + args), IntPtr.Zero, IntPtr.Zero, false, 6, IntPtr.Zero, Path.GetDirectoryName(f), ref s, out p)) { Log.Write("Internet Explorer didn't start: " + Marshal.GetLastWin32Error()); return; }
+            DebugSetProcessKillOnExit(false); DebugActiveProcessStop(p.Pid); ResumeThread(p.Thread); if (wait) WaitForSingleObject(p.Process, -1); Native.CloseHandle(p.Thread); Native.CloseHandle(p.Process);
         }
         /// <summary>"/app C:\...\notepad.exe file": Windows adds the program it was asked for and everything after it.</summary>
         public static int Run(string[] a)
@@ -60,6 +82,7 @@ namespace XPerienceME
             switch (exe)
             {
                 case "taskmgr.exe": return Tasks(""); case "notepad.exe": return Notes(rest); case "sndvol32.exe": Application.Run(new ControlPanel("sound")); return 0;
+                case "iexplore.exe": if (rest.StartsWith("SCODEF:", StringComparison.OrdinalIgnoreCase) || rest.StartsWith("-Embedding", StringComparison.OrdinalIgnoreCase)) { Explorer(rest, true); return 0; } if (!Engine.Ready || rest.StartsWith("/") || rest.StartsWith("-") && !Util.Same(rest, "-nohome")) { Original(null, exe, rest); return 0; } return Browser.Run(rest.StartsWith("-") ? "" : rest.Trim('"')); // other programs start it with switches to use its parts
                 case "msinfo32.exe": if (rest.Length > 0) { Original(null, exe, rest); return 0; } Application.Run(new SystemInfoWindow()); return 0; // its switches write reports
             }
             Original(null, exe, rest); return 0;

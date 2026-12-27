@@ -84,7 +84,7 @@ namespace XPerienceME
         public static void Explore(string path) { Tool("/explore " + Util.Quote(path)); }
 
         /// <summary>ShellExecuteEx with the shell's own error messages. Returns false when nothing was started.</summary>
-        public static bool Start(IWin32Window owner, string file, string args, string dir, string verb) { string page = verb == null ? WinApps.PageFor(file, args) : null; if (page != null) { Tool("/control " + page); return true; } return Start(owner, file, args, dir, verb, false); }
+        public static bool Start(IWin32Window owner, string file, string args, string dir, string verb) { string page = verb == null ? WinApps.PageFor(file, args) : null; if (page != null) { Tool("/control " + page); return true; } if (verb == null && IsExplorer(file)) { Explore(ExplorerFolder(args ?? "")); return true; } return Start(owner, file, args, dir, verb, false); }
         /// <summary>Opens Windows' own control panel, not the page that stands in for it.</summary>
         public static void StartOriginal(IWin32Window owner, string cpl) { Start(owner, "control.exe", cpl, null, null, false); }
         public static bool Start(IWin32Window owner, string file, string args, string dir, string verb, bool quiet)
@@ -109,9 +109,16 @@ namespace XPerienceME
             if (Util.Same(Path.GetExtension(path), ".lnk"))
             {
                 string t = LinkTarget(path);
-                if (t.Length > 0 && Directory.Exists(t)) { Explore(t); return; }
+                if (t.Length > 0 && Directory.Exists(t)) { Explore(t); return; } if (IsExplorer(t)) { Explore(ExplorerFolder(LinkArgs(path))); return; }
             }
             Start(owner, path, "", SafeDir(path), null);
+        }
+        /// <summary>Windows' explorer.exe shows nothing while another program is the shell, so anything that starts it opens our own window.</summary>
+        static bool IsExplorer(string f) { f = (f ?? "").Trim().Trim('"'); return Util.Same(f, "explorer") || Util.Same(f, "explorer.exe") || Util.Same(f, Path.Combine(Environment.GetEnvironmentVariable("SystemRoot"), "explorer.exe")); }
+        /// <summary>The folder in explorer.exe's own switches, such as "/e,C:\Games" or "/select,C:\a.txt".</summary>
+        static string ExplorerFolder(string args)
+        {
+            bool pick = false; foreach (string part in args.Split(',')) { string s = part.Trim().Trim('"'); while (s.StartsWith("/")) { int sp = s.IndexOf(' '); if (Util.Same(sp < 0 ? s : s.Substring(0, sp), "/select")) pick = true; s = sp < 0 ? "" : s.Substring(sp + 1).Trim().Trim('"'); } if (s.Length == 0) continue; s = FromUrl(Environment.ExpandEnvironmentVariables(s)); if (pick && !s.StartsWith("::")) s = SafeDir(s) ?? s; if (s.StartsWith("::") || Directory.Exists(s)) return s; } return Places.Documents;
         }
         public static string SafeDir(string path) { try { return Path.GetDirectoryName(path); } catch (ArgumentException) { return null; } }
 

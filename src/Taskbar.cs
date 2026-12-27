@@ -43,12 +43,12 @@ namespace XPerienceME
         {
             args = ""; int pid; Native.GetWindowThreadProcessId(h, out pid); string exe;
             try { using (Process p = Process.GetProcessById(pid)) exe = p.MainModule.FileName; } catch (ArgumentException) { return null; } catch (InvalidOperationException) { return null; } catch (System.ComponentModel.Win32Exception) { return null; }
-            if (Util.Same(Path.GetFileName(exe), Path.GetFileName(Shell.Exe))) { string t = Native.WindowText(h), own = WinApps.Behind(t); if (own != null) { string f = WinApps.On ? WinApps.Real(own + ".exe") : null; if (f != null) return f; args = "/" + (own == "msinfo32" ? "sysinfo" : own); return Shell.Exe; } args = t == "Control Panel" ? "/control" : t == "Run" ? "/run" : Snap.GetProp(h, "XPerienceME.Explorer") != IntPtr.Zero ? "/explore" : ""; return args.Length > 0 ? Shell.Exe : null; }
+            if (Util.Same(Path.GetFileName(exe), Path.GetFileName(Shell.Exe))) { string t = Native.WindowText(h), own = WinApps.Behind(t); if (own != null) { string f = WinApps.Hooked(own + ".exe") ? WinApps.Real(own + ".exe") : null; if (f != null) return f; args = "/" + (own == "msinfo32" ? "sysinfo" : own == "iexplore" ? "browse" : own); return Shell.Exe; } args = t == "Control Panel" ? "/control" : t == "Run" ? "/run" : Snap.GetProp(h, "XPerienceME.Explorer") != IntPtr.Zero ? "/explore" : ""; return args.Length > 0 ? Shell.Exe : null; }
             foreach (string s in new string[] { "rundll32.exe", "java.exe", "javaw.exe", "wscript.exe" }) if (Util.Same(Path.GetFileName(exe), s)) return null; return exe;
         }
         public static string NameOf(string exe, string args)
         {
-            if (args.Length > 0) return args == "/control" ? "Control Panel" : args == "/run" ? "Run" : args == "/taskmgr" ? "Task Manager" : args == "/notepad" ? "Notepad" : args == "/sysinfo" ? "System Information" : "File Explorer"; string n = null;
+            if (args.Length > 0) return args == "/control" ? "Control Panel" : args == "/run" ? "Run" : args == "/taskmgr" ? "Task Manager" : args == "/notepad" ? "Notepad" : args == "/browse" ? "Internet" : args == "/sysinfo" ? "System Information" : "File Explorer"; string n = null;
             try { n = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch (IOException) { } n = n == null ? "" : n.Trim(); foreach (char c in Path.GetInvalidFileNameChars()) n = n.Replace(c, ' '); return n.Length > 0 && n.Length < 60 ? n : Path.GetFileNameWithoutExtension(exe);
         }
         static string[] Files() { try { return Directory.Exists(Places.QuickLaunch) ? Directory.GetFiles(Places.QuickLaunch) : new string[0]; } catch (IOException) { return new string[0]; } catch (UnauthorizedAccessException) { return new string[0]; } }
@@ -67,7 +67,7 @@ namespace XPerienceME
         /// <summary>Our own icon for a pin, or null for the shortcut's.</summary>
         public static string Icon(string f)
         {
-            if (f.EndsWith(".scf", StringComparison.OrdinalIgnoreCase)) return "desktop"; string[] r = Read(f); if (!Util.Same(r[0], Shell.Exe)) return null; return r[1] == "/control" ? "control" : r[1] == "/run" ? "run" : r[1] == "/explore" ? "folder" : r[1] == "/taskmgr" ? "taskmgr" : r[1] == "/notepad" ? "notepad" : r[1] == "/sysinfo" ? "system" : null;
+            if (f.EndsWith(".scf", StringComparison.OrdinalIgnoreCase)) return "desktop"; string[] r = Read(f); if (!Util.Same(r[0], Shell.Exe)) return null; return r[1] == "/control" ? "control" : r[1] == "/run" ? "run" : r[1] == "/explore" ? "folder" : r[1] == "/taskmgr" ? "taskmgr" : r[1] == "/notepad" ? "notepad" : r[1] == "/browse" ? "internet" : r[1] == "/sysinfo" ? "system" : null;
         }
     }
 

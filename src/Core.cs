@@ -79,6 +79,12 @@ namespace XPerienceME
         public static bool ShowVolume = true;
         public static bool ModernTray = true;
         public static bool TaskOnTop = false;
+        public static string WebHome = ""; // empty is our own first page
+        public static string WebSearch = "DuckDuckGo";
+        public static string WebDownloads = "";
+        public static bool WebGpu = true;
+        public static int WebWidth = 0;
+        public static int WebHeight = 0;
         public static bool TaskEveryone = true;
         public static int TaskSpeed = 1500; // milliseconds between readings, 0 is paused
         public static string PadFont = "Lucida Console";

@@ -23,7 +23,7 @@
   <a href="#-build-it-yourself">Build</a>
 </p>
 
-**XPerienceME gives Windows XP a new shell.** It replaces the taskbar, Start menu, desktop, file explorer, Run dialog and Control Panel with modern ones written in C#, and keeps the XP features underneath. It is one program of under 600 KB that needs only .NET 2.0.
+**XPerienceME gives Windows XP a new shell.** It replaces the taskbar, Start menu, desktop, file explorer, Run dialog and Control Panel with modern ones written in C#, and keeps the XP features underneath. It is one small program that needs only .NET 2.0.
 
 > [!WARNING]
 > **This is an alpha.** It is tested on a Windows XP SP3 virtual machine. Real hardware, several monitors and XP SP2 are untested, so try it in a virtual machine first.
@@ -48,6 +48,10 @@
 <tr>
 <td><img src="docs/forecast.png" alt="The forecast window with hourly temperature, chance of rain and ten days"><br><b>⛅ Full forecast</b><br>Click the weather for ten days, hour by hour. Point at the chart for the details.</td>
 <td valign="top"><b>📰 News without a browser</b><br>Click a headline to read the whole story and its pictures in its own window. Change the text size, enlarge or save pictures, and move to the next story with the arrow keys.</td>
+</tr>
+<tr>
+<td><img src="docs/browser.png" alt="GitHub open in the XPerienceME browser on Windows XP"><br><b>🌐 A browser for today's web</b><br>Opens in place of Internet Explorer, with tabs, private windows, downloads and your existing Favorites. Pages are shown by <a href="https://github.com/win32ss/supermium">Supermium</a>, which you <a href="#-add-the-browser">add yourself</a>.</td>
+<td><img src="docs/task-manager.png" alt="Task Manager in a dark theme"><br><b>🛠️ Rebuilt Windows programs</b><br>Task Manager, Notepad, Sound, System Information and User Accounts. The originals stay one click away.</td>
 </tr>
 </table>
 
@@ -75,6 +79,7 @@ Turn on one option and buttons, scroll bars, tabs, lists and folder icons follow
 | 💿 **CD writing** | Copy files to a CD drive that can write, then burn them with XP's own wizard. Not tested with a real CD writer yet |
 | ⚙️ **Control Panel** | Rebuilt pages for common settings, plus every original control panel |
 | 🖼️ **Other programs** | Matching title bars and colours, and, if you turn it on, buttons, scroll bars, tabs, lists and folder icons in every program, dark mode included |
+| ✨ **Icons** | Every icon redrawn in one style, including folders, file types and the ones by the clock |
 | 🧩 **Icon packs** | Export the built-in icons, edit the PNGs, use your own |
 
 ## 📥 Install
@@ -83,6 +88,14 @@ Turn on one option and buttons, scroll bars, tabs, lists and folder icons follow
 2. Install [.NET Framework 2.0 SP2 or 3.5 SP1](https://dotnet.microsoft.com/download/dotnet-framework) on Windows XP.
 3. Run `install.cmd` from an administrator account and choose **Install**.
 4. Log off and on. That's it.
+
+### 🌐 Add the browser
+
+The browser is optional. XPerienceME supplies the window, tabs, favourites and settings, and [Supermium](https://github.com/win32ss/supermium), a version of Chromium for Windows XP, shows the pages. It isn't in the XPerienceME download, so get it from its author:
+
+1. On a newer PC, download the 32-bit zip (`supermium_..._32_nonsetup.zip`) from [Supermium's releases](https://github.com/win32ss/supermium/releases). XPerienceME was tested with 150.0.7871.323 R4. It ran in a virtual machine with 512 MB of memory but nearly filled it, so 1 GB or more is better.
+2. Put the zip beside `XPerienceME.exe`, or on the desktop of the Windows XP PC.
+3. Run Setup with **Modern web browser** switched on, or open **Control Panel > Browser**.
 
 To update, run the new `install.cmd` and choose **Update**. To remove it, use Add or Remove Programs.
 
@@ -94,6 +107,7 @@ To update, run the new `install.cmd` and choose **Update**. To remove it, use Ad
 - Press **Ctrl+Alt+Del**, choose File > New Task and run `C:\WINDOWS\XPerienceME\XPerienceME.exe /disable`.
 - If Windows doesn't start, choose the original entry in the boot menu.
 - `C:\WINDOWS\XPerienceME\XPerienceME.exe /style off` puts the original `uxtheme.dll` and icons back at the next restart. The original is also kept in `C:\WINDOWS\XPerienceME\Backup`.
+- `C:\WINDOWS\XPerienceME\XPerienceME.exe /weblinks off` makes Internet Explorer the browser again, and `/programs off` brings back Windows' own Task Manager, Notepad and the others.
 - `C:\WINDOWS\XPerienceME\XPerienceME.exe /screens off` puts both original screens back.
 - The log is in `%APPDATA%\XPerienceME\log.txt`. Please attach it to [bug reports](https://github.com/windowsxpchan/XPerienceME/issues), after checking it for anything private.
 
@@ -157,6 +171,22 @@ Windows XP can't open modern secure connections, so these requests are not encry
 
 </details>
 <details>
+<summary><b>The browser</b></summary>
+
+XPerienceME runs Supermium in the background and places its pages inside its own window. The two talk over a private connection that other programs and web pages can't reach. History and cookies stay in your own profile folder, and private windows forget them when closed.
+
+Internet Explorer's files aren't removed or changed, because parts of Windows and some programs need it. Its links and shortcuts open in the new browser instead, and **Open in Internet Explorer** in the menu shows a page the old way. While the browser is on, Internet Explorer runs its tabs in one process. Your own setting comes back when you turn it off.
+
+**Supermium is not fully open source.** Most of it is Chromium, but the files that fill in for functions Windows XP lacks ("progwrp") are published without source, and its zip also holds a few Microsoft files. That is why XPerienceME doesn't include it. Everything in this repository is open source.
+
+</details>
+<details>
+<summary><b>Rebuilt Windows programs</b></summary>
+
+When you turn on matching programs, starting Task Manager, Notepad, Volume Control or System Information opens XPerienceME's version. This uses a setting Windows has for the purpose (`Image File Execution Options`), so the original files are not changed, and each new program has a menu item that opens the original.
+
+</details>
+<details>
 <summary><b>Logon and boot screens</b></summary>
 
 These apply to every account. XPerienceME copies `logonui.exe` and the kernel on your own PC, changes only the copies' pictures, colours and layout, and points Windows at them with the `UIHost` value and an extra `boot.ini` entry. The original entry stays in the boot menu, which shows for 3 seconds. No Microsoft files are included here.
@@ -180,8 +210,16 @@ On Windows 10 or 11 with the .NET Framework 3.5 feature enabled:
 .\package.ps1 -NoDotNet   # dist\XPerienceME.iso, for a virtual machine
 ```
 
+For your own use, put Supermium's 32-bit zip in `redist\` and add `-Browser` to include it in the ISO.
+
 Ideas, bug reports and pull requests are welcome. If XPerienceME made you smile, leave a ⭐.
+
+## 🙏 Credits
+
+- **[Supermium](https://github.com/win32ss/supermium)** by win32ss shows the pages in the XPerienceME browser. Without it, there would be no modern web on Windows XP.
+- **[Chromium](https://www.chromium.org/)** by The Chromium Authors is what Supermium is built on.
+- **[Open-Meteo](https://open-meteo.com/)** provides the weather data.
 
 ---
 
-<sub>[MIT licensed](LICENSE). XPerienceME is an independent project and is not affiliated with Microsoft. Windows is a trademark of Microsoft Corporation.</sub>
+<sub>[MIT licensed](LICENSE). XPerienceME is an independent project and is not affiliated with Microsoft or Supermium. Windows is a trademark of Microsoft Corporation.</sub>
