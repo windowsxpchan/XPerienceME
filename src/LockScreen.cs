@@ -37,6 +37,15 @@ namespace XPerienceME
             }
             catch (IOException e) { Log.Error("Lock screen", e); } catch (UnauthorizedAccessException e) { Log.Error("Lock screen", e); }
         }
+        [DllImport("wtsapi32", SetLastError = true)] static extern bool WTSRegisterSessionNotification(IntPtr h, int f);
+        static IntPtr heard;
+        /// <summary>Asks to hear about locking. Right after a cold start Windows is not ready for that yet, so the taskbar keeps asking until it is.</summary>
+        public static void Listen(IntPtr h)
+        {
+            if (heard == h || !WTSRegisterSessionNotification(h, 0)) return; heard = h; IntPtr d = OpenInputDesktop(0, false, 1); if (d != IntPtr.Zero) CloseDesktop(d); else ReminderPopup.Switched(Microsoft.Win32.SessionSwitchReason.SessionLock); // locked before Windows was ready to say so
+        }
+        [DllImport("user32", SetLastError = true)] static extern IntPtr OpenInputDesktop(int f, bool inherit, int access); [DllImport("user32")] static extern bool CloseDesktop(IntPtr d);
+        public const int WM_WTSSESSION_CHANGE = 0x2B1;
         static string Flat(string s) { StringBuilder b = new StringBuilder(); foreach (char c in s) { if (b.Length == 120) break; b.Append(char.IsControl(c) ? ' ' : c); } return b.ToString(); }
 
         // ---- the service ----
@@ -49,28 +58,29 @@ namespace XPerienceME
 
         public class Service : ServiceBase
         {
-            readonly List<int> locked = new List<int>(); System.Threading.Timer t; Process card; string shown = ""; readonly object gate = new object();
+            System.Threading.Timer t; Process card; string shown = ""; readonly object gate = new object();
             public Service() { ServiceName = Name; CanHandleSessionChangeEvent = true; CanShutdown = true; AutoLog = false; }
-            protected override void OnStart(string[] a) { t = new System.Threading.Timer(delegate { Look(); }, null, Timeout.Infinite, Timeout.Infinite); }
-            protected override void OnStop() { lock (gate) { locked.Clear(); if (t != null) t.Dispose(); t = null; Clear(); } }
+            protected override void OnStart(string[] a) { t = new System.Threading.Timer(delegate { Look(); }, null, 2000, 2000); }
+            protected override void OnStop() { lock (gate) { if (t != null) t.Dispose(); t = null; Clear(); } }
             protected override void OnShutdown() { OnStop(); }
             protected override void OnSessionChange(SessionChangeDescription c)
             {
-                lock (gate)
-                {
-                    if (t == null) return; bool on = c.Reason == SessionChangeReason.SessionLock || c.Reason == SessionChangeReason.ConsoleDisconnect, off = c.Reason == SessionChangeReason.SessionUnlock || c.Reason == SessionChangeReason.SessionLogoff || c.Reason == SessionChangeReason.ConsoleConnect && locked.Contains(c.SessionId); if (on && !locked.Contains(c.SessionId)) locked.Add(c.SessionId); if (off) locked.Remove(c.SessionId);
-                    if (locked.Count == 0) { t.Change(Timeout.Infinite, Timeout.Infinite); Clear(); } else t.Change(300, 1500);
-                }
+                lock (gate) if (t != null) t.Change(300, 2000); // sooner than the next look
             }
             void Clear() { shown = ""; if (card == null) return; try { if (!card.HasExited) card.Kill(); } catch (InvalidOperationException) { } catch (Win32Exception) { } card.Dispose(); card = null; }
             void Look()
             {
                 lock (gate)
                 {
-                    if (t == null || locked.Count == 0) return; StringBuilder s = new StringBuilder(); int n = 0;
-                    foreach (int id in locked) { string f = Read(id); if (f == null) continue; string[] l = f.Split('\n'), h = l[0].TrimEnd('\r').Split('\t'); if (h.Length != 3 || h[0] != "1") continue; if (s.Length == 0) s.Append(l[0].TrimEnd('\r')).Append('\n'); for (int i = 1; i < l.Length && n < Most; i++) if (l[i].Split('\t').Length == 3) { s.Append(l[i].TrimEnd('\r')).Append('\n'); n++; } }
+                    if (t == null) return; StringBuilder s = new StringBuilder(); int n = 0;
+                    foreach (int id in Sessions()) { string f = Read(id); if (f == null) continue; string[] l = f.Split('\n'), h = l[0].TrimEnd('\r').Split('\t'); if (h.Length != 3 || h[0] != "1") continue; if (s.Length == 0) s.Append(l[0].TrimEnd('\r')).Append('\n'); for (int i = 1; i < l.Length && n < Most; i++) if (l[i].Split('\t').Length == 3) { s.Append(l[i].TrimEnd('\r')).Append('\n'); n++; } }
                     int at = WTSGetActiveConsoleSessionId(); string key = n == 0 || at < 0 ? "" : at + "|" + s; if (key == shown) return; Clear(); if (key.Length > 0 && Start(at, Convert.ToBase64String(Encoding.UTF8.GetBytes(s.ToString())))) shown = key;
                 }
+            }
+            /// <summary>Accounts that are logged on. Only a locked one has the file, and it is looked for rather than waiting to be told, since a service that starts early misses that.</summary>
+            static List<int> Sessions()
+            {
+                List<int> l = new List<int>(); IntPtr p; int n; if (!WTSEnumerateSessions(IntPtr.Zero, 0, 1, out p, out n)) return l; for (int i = 0; i < n; i++) l.Add(Marshal.ReadInt32(p, i * 12)); WTSFreeMemory(p); return l;
             }
             /// <summary>Reads the file as the account it belongs to, never with the service's own rights.</summary>
             static string Read(int session)
@@ -94,7 +104,7 @@ namespace XPerienceME
         }
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct STARTUPINFO { public int cb; public string lpReserved, lpDesktop, lpTitle; public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags; public short wShowWindow, cbReserved2; public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError; }
         [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int dwProcessId, dwThreadId; }
-        [DllImport("kernel32")] static extern int WTSGetActiveConsoleSessionId(); [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h); [DllImport("wtsapi32", SetLastError = true)] static extern bool WTSQueryUserToken(int s, out IntPtr t);
+        [DllImport("kernel32")] static extern int WTSGetActiveConsoleSessionId(); [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h); [DllImport("wtsapi32", EntryPoint = "WTSEnumerateSessionsW", SetLastError = true)] static extern bool WTSEnumerateSessions(IntPtr s, int r, int v, out IntPtr p, out int n); [DllImport("wtsapi32")] static extern void WTSFreeMemory(IntPtr p); [DllImport("wtsapi32", SetLastError = true)] static extern bool WTSQueryUserToken(int s, out IntPtr t);
         [DllImport("shell32", EntryPoint = "SHGetFolderPathW", CharSet = CharSet.Unicode)] static extern int SHGetFolderPath(IntPtr w, int id, IntPtr token, int f, StringBuilder p);
         [DllImport("advapi32", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, int a, out IntPtr t); [DllImport("advapi32", SetLastError = true)] static extern bool DuplicateTokenEx(IntPtr t, int a, IntPtr sa, int level, int type, out IntPtr n); [DllImport("advapi32", SetLastError = true)] static extern bool SetTokenInformation(IntPtr t, int c, ref int v, int n);
         [DllImport("advapi32", EntryPoint = "CreateProcessAsUserW", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateProcessAsUser(IntPtr t, string app, StringBuilder cmd, IntPtr a, IntPtr b, bool inherit, int f, IntPtr env, string dir, ref STARTUPINFO i, out PROCESS_INFORMATION p);

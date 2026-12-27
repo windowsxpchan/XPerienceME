@@ -30,14 +30,14 @@ namespace XPerienceME
         {
             Color a = Theme.Accent, face = Theme.Mix(Color.FromArgb(243, 244, 247), a, .02), title = Theme.TitleBack(true), idle = Theme.TitleBack(false), hi = Theme.Luma(a) > .55 ? Theme.Mix(a, Color.Black, .25) : a;
             Color[] c = { title, idle, Theme.On(title), Color.Gray, title, idle, title, idle, hi, Color.White, Theme.Mix(hi, Color.Black, .1), Color.White, face, hi, face, Theme.Mix(face, Color.Black, .3), Theme.Mix(face, Color.Black, .07), Color.White, Color.FromArgb(32, 38, 52), Theme.Mix(face, Color.Black, .04), Theme.Mix(face, Color.Black, .18) };
-            byte[] m = Metrics(); bool fresh = !On;
+            byte[] m = Sane(Metrics()); bool fresh = !On;
             using (RegistryKey own = Registry.CurrentUser.CreateSubKey(Own)) using (RegistryKey reg = Registry.CurrentUser.CreateSubKey(ColorKey))
             {
                 foreach (int i in ids) if (own.GetValue("Color" + i) == null) own.SetValue("Color" + i, GetSysColor(i)); if (fresh) { own.SetValue("Metrics", m, RegistryValueKind.Binary); own.SetValue("Animate", Animation); }
                 bool style = false; try { style = Style.Sync(); } catch (IOException e) { Log.Error("Style", e); } catch (UnauthorizedAccessException e) { Log.Error("Style", e); } // after the user's own values are safe, because a style changes them too
                 int[] v = new int[ids.Length]; bool change = false; for (int i = 0; i < v.Length; i++) { Color x = style ? Style.SysColor(styled[i]) : i < c.Length ? c[i] : ColorTranslator.FromWin32((int)own.GetValue("Color" + ids[i])); v[i] = ColorTranslator.ToWin32(x); change |= GetSysColor(ids[i]) != v[i]; reg.SetValue(names[i], x.R + " " + x.G + " " + x.B); }
                 if (change) SetSysColors(v.Length, ids, v);
-                byte[] n = (byte[])((byte[])own.GetValue("Metrics", m)).Clone(); Put(n, 20, CaptionH); if (Settings.FontName.Length > 0 && Theme.HasFont(Settings.FontName)) foreach (int at in new int[] { 24, 124, 224, 316, 408 }) Face(n, at + 28, Settings.FontName); SetMetrics(n);
+                byte[] n = Sane((byte[])((byte[])own.GetValue("Metrics", m)).Clone()); Put(n, 20, CaptionH); if (Settings.FontName.Length > 0 && Theme.HasFont(Settings.FontName)) foreach (int at in new int[] { 24, 124, 224, 316, 408 }) Face(n, at + 28, Settings.FontName); SetMetrics(n);
                 if (Animation != 0) Animation = 0; // the zoom animation draws the old title bar
             }
         }
@@ -47,11 +47,20 @@ namespace XPerienceME
             using (RegistryKey own = Registry.CurrentUser.OpenSubKey(Own)) using (RegistryKey reg = Registry.CurrentUser.CreateSubKey(ColorKey))
             {
                 List<int> id = new List<int>(), v = new List<int>(); for (int i = 0; i < ids.Length; i++) { object o = own.GetValue("Color" + ids[i]); if (o == null) continue; Color c = ColorTranslator.FromWin32((int)o); id.Add(ids[i]); v.Add((int)o); reg.SetValue(names[i], c.R + " " + c.G + " " + c.B); }
-                SetSysColors(id.Count, id.ToArray(), v.ToArray()); byte[] m = own.GetValue("Metrics") as byte[]; if (m != null && m.Length == MetricsSize) SetMetrics(m); Animation = Convert.ToInt32(own.GetValue("Animate", 1));
+                SetSysColors(id.Count, id.ToArray(), v.ToArray()); byte[] m = own.GetValue("Metrics") as byte[]; if (m != null && m.Length == MetricsSize) { m = Sane(m); SetMetrics(m); System.Threading.Thread.Sleep(700); int w = BitConverter.ToInt32(Metrics(), 16); if (w != BitConverter.ToInt32(m, 16)) Log.Write("Title bar button width came back as " + w); SetMetrics(m); } // Windows may still be applying the style Animation = Convert.ToInt32(own.GetValue("Animate", 1));
             }
             Registry.CurrentUser.DeleteSubKeyTree(Own);
         }
         static byte[] Metrics() { byte[] b = new byte[MetricsSize]; Put(b, 0, MetricsSize); if (!SpiBytes(0x29, MetricsSize, b, 0)) throw new IOException("Windows didn't return its window metrics."); return b; }
+        /// <summary>
+        /// Switching styles leaves title bar buttons 25 wide, where a new Windows account has 18. Small icons take their size from
+        /// it, so the notification area and taskbar would stay too large after XPerienceME is gone.
+        /// </summary>
+        static byte[] Sane(byte[] b)
+        {
+            if (BitConverter.ToInt32(b, 16) != 25 || BitConverter.ToInt32(b, 20) != 25) return b; int v;
+            using (RegistryKey k = Registry.Users.OpenSubKey(@".DEFAULT\Control Panel\Desktop\WindowMetrics")) if (k != null && int.TryParse(Convert.ToString(k.GetValue("CaptionWidth", "")), out v) && v < 0) using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Put(b, 16, (int)Math.Round(-v * g.DpiX / 1440)); return b;
+        }
         static void SetMetrics(byte[] want) { byte[] now = Metrics(); for (int i = 0; i < now.Length; i++) if (now[i] != want[i]) { SpiBytes(0x2A, MetricsSize, want, 3); return; } }
         static int Animation { get { int[] a = { 8, 0 }; Native.SpiInts(0x48, 8, a, 0); return a[1]; } set { Native.SpiInts(0x49, 8, new int[] { 8, value }, 3); } }
         static void Put(byte[] b, int at, int v) { BitConverter.GetBytes(v).CopyTo(b, at); }

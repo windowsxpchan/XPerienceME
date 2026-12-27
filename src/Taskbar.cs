@@ -284,7 +284,7 @@ namespace XPerienceME
         void Tick()
         {
             DateTime n = DateTime.Now; string t = n.ToString(Settings.ShowSeconds ? "T" : "t"), d = n.ToShortDateString(); if (t != clockText || d != dateText) { bool grow = t.Length != clockText.Length || d.Length != dateText.Length; clockText = t; dateText = d; if (grow) LayoutBar(); else Invalidate(); }
-            if (!real) return; Reminders.Check(); if (!tucked && !Home.IsEmpty && screen != Util.Primary) { Place(); UpdateWorkArea(); } SyncTasks(); if (++ticks % 5 == 0) { if (Tray != null) Tray.Sweep(); Helper(); WindowPicture.Forget(); } IntPtr f = Native.GetForegroundWindow(); if (f != IntPtr.Zero && f != activeWnd) OnFocused(f);
+            if (!real) return; LockScreen.Listen(Handle); Reminders.Check(); if (!tucked && !Home.IsEmpty && screen != Util.Primary) { Place(); UpdateWorkArea(); } SyncTasks(); if (++ticks % 5 == 0) { if (Tray != null) Tray.Sweep(); Helper(); WindowPicture.Forget(); } IntPtr f = Native.GetForegroundWindow(); if (f != IntPtr.Zero && f != activeWnd) OnFocused(f);
             if (Settings.WindowPreviews && ticks > 6 && ticks % 2 == 0 && f != IntPtr.Zero && WindowList.Wanted(f) && (sheet == null || !sheet.Visible) && !Start.Visible && !ToolMenuOpen) WindowPicture.Remember(f);
             // Step aside for full-screen programs, come back afterwards.
             Native.RECT r; bool fs = f != IntPtr.Zero && (Desktop == null || f != Desktop.Handle) && f != Handle && WindowList.Wanted(f) && (Native.GetWindowLong(f, Native.GWL_STYLE) & 0xC00000) != 0xC00000 && Native.GetWindowRect(f, out r) && r.ToRectangle().Contains(Util.Primary);
@@ -417,6 +417,7 @@ namespace XPerienceME
         }
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == LockScreen.WM_WTSSESSION_CHANGE) ReminderPopup.Switched((Microsoft.Win32.SessionSwitchReason)(int)m.WParam);
             if (shellHook != 0 && m.Msg == shellHook) { OnShellHook((int)m.WParam, m.LParam); return; }
             if (m.Msg == Settings.ChangedMessage && Tray == null) Reload();
             if (m.Msg == Native.WM_HOTKEY && keys != null) { keys.Pressed((int)m.WParam); return; }

@@ -24,7 +24,7 @@
 **XPerienceME gives Windows XP a new shell.** It replaces the taskbar, Start menu, desktop, file explorer, Run dialog and Control Panel with modern ones written in C#, and keeps the XP features underneath. It is one small program that needs only .NET 2.0.
 
 > [!WARNING]
-> **This is an alpha.** It is tested on a Windows XP SP3 virtual machine. Real hardware, several monitors and XP SP2 are untested, so try it in a virtual machine first.
+> **This is an alpha.** It is tested on a Windows XP SP3 virtual machine. Two monitors have only been tried in the virtual machine. Real hardware and XP SP2 are untested, so try it in a virtual machine first.
 
 <p align="center"><img src="docs/start-menu.jpg" width="90%" alt="The Start menu over a file explorer window on Windows XP"></p>
 
@@ -70,6 +70,11 @@ Turn on one option and buttons, scroll bars, tabs, lists and folder icons follow
 | | |
 |---|---|
 | 📰 **News** | Click a headline to read the whole story and its pictures in its own window. Change the text size, enlarge or save pictures, and move to the next story with the arrow keys. |
+| 📅 **Calendar** | Click the clock or the calendar widget to add events, with repeats and reminders. A pop-up tells you when one is due, on the lock screen too if you like |
+| 🗂️ **Fences** | Group desktop icons in glass boxes. Drag with the right button to draw one, roll it up, show a folder in it, or let icons sort themselves. Double-click the desktop to hide everything |
+| 🌍 **Active Desktop** | It is back: live web pages on the desktop or as your wallpaper. Needs the browser |
+| 🔊 **Sound and Display** | Full pages in Control Panel: volume, balance, playback and recording devices, sounds, monitors, resolution and screen savers. A resolution you don't keep changes back after 15 seconds |
+| 🌊 **Screen saver** | Waves or a soft glow in your theme colours, with a clock. XP's own screen savers stay in the list |
 | 🪟 **Glass** | The taskbar, windows, menus and pop-ups show a blur of what is behind them, as strong as you like |
 | 🧲 **Snap** | Drag a window to an edge or corner, or press Win + arrow keys |
 | 🚀 **Start menu** | Pinned programs, recent files, instant search and your choice of places, or a classic two-column layout |
@@ -168,6 +173,14 @@ Windows XP can't open modern secure connections, so these requests are not encry
 
 </details>
 <details>
+<summary><b>Calendar events on the lock screen</b></summary>
+
+Windows keeps the lock screen apart from your programs, so Setup adds a small service, `XPerienceMELock`, that shows the cards there. It reads one short file that exists only while you are locked, using your account's rights and not its own, and takes nothing but text from it. Notes are never shown.
+
+Anyone near the computer can read the lock screen. **Control Panel > Date and Time** lets you show the title and time, only that something is due, or nothing. Removing XPerienceME removes the service.
+
+</details>
+<details>
 <summary><b>The browser</b></summary>
 
 XPerienceME runs Supermium in the background and places its pages inside its own window. The two talk over a private connection that other programs and web pages can't reach. History and cookies stay in your own profile folder, and private windows forget them when closed.
@@ -188,7 +201,7 @@ When you turn on matching programs, starting Task Manager, Notepad, Volume Contr
 <details>
 <summary><b>Logon and boot screens</b></summary>
 
-These apply to every account. XPerienceME copies `logonui.exe` and the kernel on your own PC, changes only the copies' pictures, colours and layout, and points Windows at them with the `UIHost` value and an extra `boot.ini` entry. The original entry stays in the boot menu, which shows for 3 seconds. No Microsoft files are included here.
+These apply to every account. XPerienceME copies `logonui.exe` and the kernel on your own PC, changes only the copies' pictures, colours and layout, and points Windows at them with the `UIHost` value and an extra `boot.ini` entry. The original entry stays in the boot menu, which shows for 3 seconds. No Microsoft files are included here. ClearType is turned on for the logon and lock screens, and your original setting comes back when you turn the logon screen off.
 
 The classic logon box (used on domains) and the Turn Off dialog on the logon screen keep their XP look. If a Windows update replaces the kernel, turn the boot screen off and on again to rebuild its copy.
 
@@ -196,7 +209,6 @@ The classic logon box (used on domains) and the Turn Off dialog on the logon scr
 
 ## 🚧 Not included yet
 
-- Active Desktop
 - Running `autorun.inf`, which is left out on purpose: programs on discs and drives never start by themselves
 - Scroll bars in Command Prompt windows, which XP draws without styles
 
