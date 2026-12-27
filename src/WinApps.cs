@@ -17,7 +17,7 @@ namespace XPerienceME
     internal static class WinApps
     {
         const string Options = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\", Own = @"SOFTWARE\XPerienceME\Programs";
-        static readonly string[] names = { "taskmgr.exe", "notepad.exe", "sndvol32.exe", "msinfo32.exe" };
+        static readonly string[] names = { "taskmgr.exe", "notepad.exe", "sndvol32.exe", "msinfo32.exe", "control.exe" };
         public static bool Hooked(string n) { using (RegistryKey k = Registry.LocalMachine.OpenSubKey(Options + n)) { string s = k == null ? null : k.GetValue("Debugger") as string; return s != null && s.EndsWith("/app"); } }
         static string Copies { get { return Path.Combine(Setup.Dir, "Originals"); } }
         static string Copy(string exe) { return Path.Combine(Copies, "Windows " + exe); }
@@ -83,6 +83,7 @@ namespace XPerienceME
             {
                 case "taskmgr.exe": return Tasks(""); case "notepad.exe": return Notes(rest); case "sndvol32.exe": Application.Run(new ControlPanel("sound")); return 0;
                 case "iexplore.exe": if (rest.StartsWith("SCODEF:", StringComparison.OrdinalIgnoreCase) || rest.StartsWith("-Embedding", StringComparison.OrdinalIgnoreCase)) { Explorer(rest, true); return 0; } if (!Engine.Ready || rest.StartsWith("/") || rest.StartsWith("-") && !Util.Same(rest, "-nohome")) { Original(null, exe, rest); return 0; } return Browser.Run(rest.StartsWith("-") ? "" : rest.Trim('"')); // other programs start it with switches to use its parts
+                case "control.exe": string page = rest.Length == 0 ? "home" : PageFor(exe, rest); if (page != null) { Application.Run(new ControlPanel(page)); return 0; } if (rest.IndexOf(".cpl", StringComparison.OrdinalIgnoreCase) > 0) { Shell.StartOriginal(null, rest); return 0; } break;
                 case "msinfo32.exe": if (rest.Length > 0) { Original(null, exe, rest); return 0; } Application.Run(new SystemInfoWindow()); return 0; // its switches write reports
             }
             Original(null, exe, rest); return 0;
@@ -100,7 +101,8 @@ namespace XPerienceME
         /// <summary>Settings pages of ours that stand in for one of Windows' control panels.</summary>
         public static string PageFor(string file, string args)
         {
-            string n = Path.GetFileName((file ?? "").Trim('"')).ToLowerInvariant(), a = (args ?? "").Trim().ToLowerInvariant(); if (n == "control" || n == "control.exe") { if (a == "userpasswords") return "users"; n = a; } else if (a.Length > 0) return null; return n == "nusrmgr.cpl" ? "users" : n == "mmsys.cpl" ? "sound" : null;
+            string n = Path.GetFileName((file ?? "").Trim('"')).ToLowerInvariant(), a = (args ?? "").Trim().ToLowerInvariant(); if (n == "rundll32" || n == "rundll32.exe") { int i = a.IndexOf("control_rundll"); if (i < 0 || (i = a.IndexOf(' ', i)) < 0) return null; a = a.Substring(i + 1).Trim(); n = "control"; }
+            if (n == "control" || n == "control.exe") { if (a == "userpasswords") return "users"; if (a == "desktop" || a == "color") return a == "color" ? "personalise" : "display"; n = a.Replace("\"", ""); int c = n.IndexOfAny(new char[] { ',', ' ' }); if (c > 0) n = n.Substring(0, c); n = Path.GetFileName(n); } else if (a.Length > 0) return null; return n == "desk.cpl" ? "display" : n == "nusrmgr.cpl" ? "users" : n == "mmsys.cpl" ? "sound" : null;
         }
     }
 
@@ -145,8 +147,17 @@ namespace XPerienceME
             SettingsPage p = new SettingsPage(); p.Title("Sound", null); List<string> outs = Devices(false), ins = Devices(true); if (outs.Count == 0) p.Row("No sound device was found", "Check that its driver is installed", new FlatButton("Device Manager", null, delegate { Shell.Start(w, "devmgmt.msc", "", null, null); }));
             else
             {
-                p.Section("Output"); if (outs.Count > 1) p.Pick("Play sounds through", null, outs.ToArray(), Math.Min(outs.Count - 1, Preferred(false)), delegate(int i) { Prefer(false, i); w.Defer("sound"); }); else p.Row("Playing through", outs[0], null); List<Mixer.Line> l = Mixer.Lines(false); foreach (Mixer.Line x in l) Level(p, x.Main ? "Volume" : x.Name, null, x);
-                if (ins.Count > 0) { p.Section("Input"); if (ins.Count > 1) p.Pick("Record with", null, ins.ToArray(), Math.Min(ins.Count - 1, Preferred(true)), delegate(int i) { Prefer(true, i); w.Defer("sound"); }); else p.Row("Recording with", ins[0], null); foreach (Mixer.Line x in Mixer.Lines(true)) Level(p, x.Main ? "Recording level" : x.Name, null, x); }
+                p.Section("Play sound through"); int def = Math.Min(outs.Count - 1, Preferred(false)); for (int i = 0; i < outs.Count; i++) { int k = i; p.Wide(new DeviceCard(w, outs[i], i, false, i == def, delegate { Prefer(false, k); w.Defer("sound"); })); }
+                List<Mixer.Line> l = Mixer.Lines(false); Mixer.Line master = l.Find(delegate(Mixer.Line x) { return x.Main; }); int? bal = master == null ? null : Mixer.Balance(master); if (bal.HasValue) { Slider s = new Slider(-100, 100, bal.Value); s.Suffix = null; s.Width = 240; s.Changed += delegate { Mixer.SetBalance(master, Math.Abs(s.Value) < 6 ? 0 : s.Value); }; s.Released += delegate { System.Media.SystemSounds.Beep.Play(); }; p.Row("Balance", "Left and right speaker", s); }
+                int spk = Wave.Setup(w.Handle, -1); if (spk >= 0) p.Pick("Speakers", "Games and players mix their sound for these", Wave.Setups, spk, delegate(int i) { if (Wave.Setup(w.Handle, i) < 0) Msg.Show(w, "Speakers", "The sound driver rejected that.", "error"); w.Defer("sound"); });
+                l.Remove(master); if (l.Count > 0) { p.Section("Volume of each source"); foreach (Mixer.Line x in l) Level(p, x.Name, null, x); }
+                if (ins.Count > 0)
+                {
+                    p.Section("Record with"); def = Math.Min(ins.Count - 1, Preferred(true)); for (int i = 0; i < ins.Count; i++) { int k = i; p.Wide(new DeviceCard(w, ins[i], i, true, i == def, delegate { Prefer(true, k); w.Defer("sound"); })); }
+                    List<Mixer.Line> r = Mixer.Lines(true).FindAll(delegate(Mixer.Line x) { return !x.Main; }); List<Mixer.Line> pick = r.FindAll(delegate(Mixer.Line x) { return Mixer.Picked(x) >= 0; }); if (pick.Count > 1) p.Pick("Record from", "The socket or program sound to record", pick.ConvertAll<string>(delegate(Mixer.Line x) { return x.Name; }).ToArray(), pick.FindIndex(delegate(Mixer.Line x) { return Mixer.Picked(x) == 1; }), delegate(int i) { Mixer.Pick(pick[i]); w.Defer("sound"); });
+                    if (r.Count > 1) { p.Section("Recording level of each source"); foreach (Mixer.Line x in r) Level(p, x.Name, null, x); }
+                }
+
             }
             p.Section("Sounds Windows plays"); List<KeyValuePair<string, string>> sc = Schemes(); string cur = Scheme; int at = sc.FindIndex(delegate(KeyValuePair<string, string> k) { return Util.Same(k.Key, cur); }); List<string> sn = new List<string>(); foreach (KeyValuePair<string, string> k in sc) sn.Add(k.Value); if (at < 0) { sn.Add("My own choice"); at = sn.Count - 1; }
             p.Pick("Sound scheme", null, sn.ToArray(), at, delegate(int i) { if (i >= sc.Count) return; if (Util.Same(cur, ".Current") && !Msg.Confirm(w, "Change sound scheme", "The sounds you chose yourself will be replaced by " + sc[i].Value + ".", "Change", false)) { w.Defer("sound"); return; } Use(sc[i].Key); w.Defer("sound"); });
@@ -156,7 +167,7 @@ namespace XPerienceME
                 TextLabel hint = null; foreach (Control c in p.Controls) if (c is TextLabel && c.Text == " ") hint = (TextLabel)c; MethodInvoker show = delegate { picked = d.Index; string f = FileOf(ev[d.Index]); hint.Text = f.Length == 0 ? "No sound" : Path.GetFileName(f); pl.Enabled = f.Length > 0; no.Enabled = f.Length > 0; }; show(); d.Changed += delegate { show(); };
                 pl.Click += delegate { Play(FileOf(ev[d.Index])); }; no.Click += delegate { Set(ev[d.Index], ""); w.Defer("sound"); }; br.Click += delegate { using (OpenFileDialog o = new OpenFileDialog()) { o.Filter = "Sounds (*.wav)|*.wav"; o.InitialDirectory = Environment.GetEnvironmentVariable("SystemRoot") + @"\Media"; if (o.ShowDialog(w) == DialogResult.OK) { Set(ev[d.Index], o.FileName); Play(o.FileName); w.Defer("sound"); } } };
             }
-            p.Section("More"); p.Link("Speakers, voice and hardware", "Windows' own Sounds and Audio Devices", "Open", delegate { Shell.StartOriginal(w, "mmsys.cpl"); }); p.Link("Volume Control", "Windows' own mixer, with balance and recording sources", "Open", delegate { WinApps.Original(w, "sndvol32.exe", ""); }); return p;
+            p.Section("More"); p.Link("Voice and hardware", "Windows' own Sounds and Audio Devices", "Open", delegate { Shell.StartOriginal(w, "mmsys.cpl"); }); p.Link("Volume Control", "Windows' own mixer, with balance and recording sources", "Open", delegate { WinApps.Original(w, "sndvol32.exe", ""); }); return p;
         }
         static int picked;
     }

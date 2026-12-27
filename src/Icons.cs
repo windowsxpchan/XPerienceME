@@ -312,7 +312,7 @@ namespace XPerienceME
                 Job j = new Job(); j.Path = path; j.Dir = dir; j.Size = size; j.Thumb = wantThumb; j.Target = target; j.Done = done;
                 jobs.AddFirst(j);
                 if (worker == null) { worker = new Thread(Run); worker.IsBackground = true; worker.SetApartmentState(ApartmentState.STA); worker.Priority = ThreadPriority.BelowNormal; worker.Start(); }
-                Monitor.Pulse(jobs);
+                System.Threading.Monitor.Pulse(jobs);
             }
             return Ico.Get(name != null ? name : dir ? "folder" : "file", size);
         }
@@ -321,7 +321,7 @@ namespace XPerienceME
             while (true)
             {
                 Job j;
-                lock (jobs) { while (jobs.Count == 0) Monitor.Wait(jobs); j = jobs.First.Value; jobs.RemoveFirst(); }
+                lock (jobs) { while (jobs.Count == 0) System.Threading.Monitor.Wait(jobs); j = jobs.First.Value; jobs.RemoveFirst(); }
                 if (j.Target.IsDisposed) continue;
                 Image img = null;
                 try

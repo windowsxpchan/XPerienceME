@@ -31,21 +31,51 @@ namespace XPerienceME
         const int VOLUME = 0x50030001, MUTE = 0x20010002;
 
         /// <summary>One thing that makes or takes in sound, such as the CD player or a microphone.</summary>
-        public class Line { public int Id = -1; public bool Rec, Main; public string Name = ""; }
-        static int Open(bool rec, out IntPtr h) { int r = mixerOpen(out h, Sounds.Preferred(rec), IntPtr.Zero, IntPtr.Zero, rec ? 0x20000000 : 0x10000000); return r == 0 ? 0 : mixerOpen(out h, 0, IntPtr.Zero, IntPtr.Zero, 0); } // the mixer that belongs to the chosen device
-        public static List<Line> Lines(bool rec)
+        public class Line { public int Id = -1, Dev = -1, Channels = 1; public bool Rec, Main; public string Name = ""; }
+        static int Open(bool rec, int dev, out IntPtr h) { int r = mixerOpen(out h, dev >= 0 ? dev : Sounds.Preferred(rec), IntPtr.Zero, IntPtr.Zero, rec ? 0x20000000 : 0x10000000); return r == 0 ? 0 : mixerOpen(out h, 0, IntPtr.Zero, IntPtr.Zero, 0); } // the mixer that belongs to the chosen device
+        public static List<Line> Lines(bool rec) { return Lines(rec, -1); }
+        public static List<Line> Lines(bool rec, int dev)
         {
-            List<Line> l = new List<Line>(); IntPtr h; if (Open(rec, out h) != 0) return l; try
+            List<Line> l = new List<Line>(); IntPtr h; if (Open(rec, dev, out h) != 0) return l; try
             {
-                LINE d = new LINE(); d.cb = Marshal.SizeOf(typeof(LINE)); d.type = rec ? 7 : 4; if (mixerGetLineInfo(h, ref d, 3) != 0) return l; int n = d.connections; Add(l, d, rec, true);
-                for (int i = 0; i < n; i++) { LINE s = new LINE(); s.cb = d.cb; s.dst = d.dst; s.src = i; if (mixerGetLineInfo(h, ref s, 1) == 0) Add(l, s, rec, false); }
+                LINE d = new LINE(); d.cb = Marshal.SizeOf(typeof(LINE)); d.type = rec ? 7 : 4; if (mixerGetLineInfo(h, ref d, 3) != 0) return l; int n = d.connections; Add(l, d, rec, true, dev);
+                for (int i = 0; i < n; i++) { LINE s = new LINE(); s.cb = d.cb; s.dst = d.dst; s.src = i; if (mixerGetLineInfo(h, ref s, 1) == 0) Add(l, s, rec, false, dev); }
             }
             finally { mixerClose(h); } return l.FindAll(delegate(Line x) { return x.Main && !rec || Level(x) >= 0; });
         }
-        static void Add(List<Line> l, LINE d, bool rec, bool main) { Line x = new Line(); x.Id = d.id; x.Rec = rec; x.Main = main; x.Name = d.name; l.Add(x); }
+        static void Add(List<Line> l, LINE d, bool rec, bool main, int dev) { Line x = new Line(); x.Dev = dev; x.Channels = d.channels; x.Id = d.id; x.Rec = rec; x.Main = main; x.Name = d.name; l.Add(x); }
         /// <summary>0 to 100, or -1 when this line has no volume.</summary>
         public static int Level(Line l) { int v = 0, m; return Access(l, VOLUME, false, ref v, out m) && m > 0 ? (int)Math.Round(v * 100.0 / m) : -1; }
-        public static void SetLevel(Line l, int v) { int m; v = Util.Clamp(v, 0, 100); Access(l, VOLUME, true, ref v, out m); }
+        /// <summary>Left and right volume of a stereo line, 0 to 65535.</summary>
+        static bool Pair(Line w, bool set, ref int a, ref int b)
+        {
+            IntPtr h; if (w.Channels != 2 || Open(w.Rec, w.Dev, out h) != 0) return false; IntPtr pc = IntPtr.Zero, pv = IntPtr.Zero; try
+            {
+                int cb = Marshal.SizeOf(typeof(CONTROL)); pc = Marshal.AllocHGlobal(cb); CONTROLS c = new CONTROLS(); c.cb = Marshal.SizeOf(typeof(CONTROLS)); c.lineId = w.Id; c.type = VOLUME; c.count = 1; c.cbCtl = cb; c.ctl = pc; if (mixerGetLineControls(h, ref c, 2) != 0) return false; CONTROL k = (CONTROL)Marshal.PtrToStructure(pc, typeof(CONTROL)); if ((k.flags & 1) != 0 || k.max <= 0) return false;
+                pv = Marshal.AllocHGlobal(8); DETAILS d = new DETAILS(); d.cb = Marshal.SizeOf(typeof(DETAILS)); d.id = k.id; d.channels = 2; d.cbDetails = 4; d.data = pv; if (set) { Marshal.WriteInt32(pv, 0, (int)((long)a * k.max / 65535)); Marshal.WriteInt32(pv, 4, (int)((long)b * k.max / 65535)); return mixerSetControlDetails(h, ref d, 0) == 0; }
+                if (mixerGetControlDetails(h, ref d, 0) != 0) return false; a = (int)(Marshal.ReadInt32(pv, 0) * 65535L / k.max); b = (int)(Marshal.ReadInt32(pv, 4) * 65535L / k.max); return true;
+            }
+            finally { if (pc != IntPtr.Zero) Marshal.FreeHGlobal(pc); if (pv != IntPtr.Zero) Marshal.FreeHGlobal(pv); mixerClose(h); }
+        }
+        /// <summary>-100 left only, 0 even, 100 right only. Null when the line has no balance.</summary>
+        public static int? Balance(Line l) { int a = 0, b = 0; if (!Pair(l, false, ref a, ref b)) return null; int m = Math.Max(a, b); return m == 0 ? 0 : a >= b ? -(100 - (int)Math.Round(b * 100.0 / m)) : 100 - (int)Math.Round(a * 100.0 / m); }
+        public static void SetBalance(Line l, int v) { int a = 0, b = 0; if (!Pair(l, false, ref a, ref b)) return; int m = Math.Max(a, b); a = v > 0 ? m * (100 - v) / 100 : m; b = v < 0 ? m * (100 + v) / 100 : m; Pair(l, true, ref a, ref b); }
+        const int MUX = 0x70010001, MIXER = 0x71010001;
+        /// <summary>The control that chooses which source is recorded. value is a source line; set makes it the one.</summary>
+        static int Choice(Line l, bool set)
+        {
+            IntPtr h; if (Open(true, l.Dev, out h) != 0) return -1; List<IntPtr> mem = new List<IntPtr>(); try
+            {
+                LINE d = new LINE(); d.cb = Marshal.SizeOf(typeof(LINE)); d.type = 7; if (mixerGetLineInfo(h, ref d, 3) != 0) return -1; int cb = Marshal.SizeOf(typeof(CONTROL)); IntPtr pc = Marshal.AllocHGlobal(cb); mem.Add(pc); CONTROLS c = new CONTROLS(); c.cb = Marshal.SizeOf(typeof(CONTROLS)); c.lineId = d.id; c.type = MUX; c.count = 1; c.cbCtl = cb; c.ctl = pc; if (mixerGetLineControls(h, ref c, 2) != 0) { c.type = MIXER; if (mixerGetLineControls(h, ref c, 2) != 0) return -1; }
+                CONTROL k = (CONTROL)Marshal.PtrToStructure(pc, typeof(CONTROL)); int n = k.multiple; if (n < 1 || n > 64) return -1; const int TEXT = 136; IntPtr pt = Marshal.AllocHGlobal(TEXT * n), pv = Marshal.AllocHGlobal(4 * n); mem.Add(pt); mem.Add(pv); DETAILS t = new DETAILS(); t.cb = Marshal.SizeOf(typeof(DETAILS)); t.id = k.id; t.channels = 1; t.owner = new IntPtr(n); t.cbDetails = TEXT; t.data = pt; if (mixerGetControlDetails(h, ref t, 1) != 0) return -1; int at = -1; for (int i = 0; i < n; i++) if (Marshal.ReadInt32(pt, i * TEXT) == l.Id) at = i; if (at < 0) return -1;
+                t.cbDetails = 4; t.data = pv; if (mixerGetControlDetails(h, ref t, 0) != 0) return -1; if (!set) return Marshal.ReadInt32(pv, at * 4) != 0 ? 1 : 0; for (int i = 0; i < n; i++) Marshal.WriteInt32(pv, i * 4, i == at ? 1 : 0); return mixerSetControlDetails(h, ref t, 0) == 0 ? 1 : -1;
+            }
+            finally { foreach (IntPtr p in mem) Marshal.FreeHGlobal(p); mixerClose(h); }
+        }
+        /// <summary>1 when this source is recorded, 0 when not, -1 when the card has no choice.</summary>
+        public static int Picked(Line l) { return Choice(l, false); }
+        public static void Pick(Line l) { Choice(l, true); }
+        public static void SetLevel(Line l, int v) { int? was = Balance(l); if (was.HasValue && was.Value != 0) { int b = was.Value, a = Util.Clamp(v, 0, 100) * 65535 / 100, c = a; if (b > 0) a = a * (100 - b) / 100; else c = c * (100 + b) / 100; if (v > 0 && Pair(l, true, ref a, ref c)) return; } int m; v = Util.Clamp(v, 0, 100); Access(l, VOLUME, true, ref v, out m); }
         /// <summary>1 muted, 0 not, -1 when it can't be.</summary>
         public static int Silent(Line l) { int v = 0, m; return Access(l, MUTE, false, ref v, out m) ? v != 0 ? 1 : 0 : -1; }
         public static void Silence(Line l, bool on) { int v = on ? 1 : 0, m; Access(l, MUTE, true, ref v, out m); }
@@ -53,7 +83,7 @@ namespace XPerienceME
         static bool Access(int type, bool set, ref int value, out int max) { return Access(Master, type, set, ref value, out max); }
         static bool Access(Line which, int type, bool set, ref int value, out int max)
         {
-            max = 65535; IntPtr h; if (Open(which.Rec, out h) != 0) return false; IntPtr pc = IntPtr.Zero, pv = IntPtr.Zero;
+            max = 65535; IntPtr h; if (Open(which.Rec, which.Dev, out h) != 0) return false; IntPtr pc = IntPtr.Zero, pv = IntPtr.Zero;
             try
             {
                 LINE l = new LINE(); l.cb = Marshal.SizeOf(typeof(LINE)); l.type = 4; l.id = which.Id; if (mixerGetLineInfo(h, ref l, which.Id == -1 ? 3 : 2) != 0) return false; int cb = Marshal.SizeOf(typeof(CONTROL)); pc = Marshal.AllocHGlobal(cb);
@@ -84,19 +114,28 @@ namespace XPerienceME
 
     internal class CalendarFlyout : Flyout
     {
-        DateTime month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); readonly System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); const int C = 38, X0 = 14, Y0 = 128;
+        DateTime month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1), day = DateTime.Today; readonly System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); const int C = 42, X0 = 14, Y0 = 128, Rows = 3; int hot = -1;
         public CalendarFlyout()
         {
-            Size = new Size(X0 * 2 + C * 7, Y0 + 30 * 6 + 52); FlatButton p = new FlatButton("", "left", delegate { month = month.AddMonths(-1); Invalidate(); }), n = new FlatButton("", "right", delegate { month = month.AddMonths(1); Invalidate(); }); p.Quiet = n.Quiet = true; p.SetBounds(Width - 82, 72, 30, 28); n.SetBounds(Width - 48, 72, 30, 28);
-            FlatButton s = new FlatButton("Date and time settings", "props", delegate { Close(); Shell.Tool("/control datetime"); }); s.Location = new Point(X0, Height - 42); Controls.AddRange(new Control[] { p, n, s }); t.Interval = 1000; t.Tick += delegate { Invalidate(new Rectangle(0, 0, Width, 66)); }; t.Start();
+            Size = new Size(X0 * 2 + C * 7, Y0 + 30 * 6 + 36 + Rows * 28 + 52); FlatButton p = new FlatButton("", "left", delegate { month = month.AddMonths(-1); Invalidate(); }), n = new FlatButton("", "right", delegate { month = month.AddMonths(1); Invalidate(); }); p.Quiet = n.Quiet = true; p.SetBounds(Width - 82, 72, 30, 28); n.SetBounds(Width - 48, 72, 30, 28);
+            FlatButton a = new FlatButton("Add event", "add", delegate { Close(); Shell.Tool("/calendar " + CalEvent.Tag(day) + " new"); }), o = new FlatButton("Calendar", "open", delegate { Close(); Shell.Tool("/calendar " + CalEvent.Tag(day)); }), s = new FlatButton("", "gear", delegate { Close(); Shell.Tool("/control datetime"); }); a.Primary = true; s.Quiet = true; a.Location = new Point(X0, Height - 42); o.Location = new Point(a.Right + 8, a.Top); s.SetBounds(Width - X0 - 32, a.Top, 32, 30); ToolTip tip = new ToolTip(); tip.SetToolTip(s, "Date and time settings"); Disposed += delegate { tip.Dispose(); }; Controls.AddRange(new Control[] { p, n, a, o, s }); t.Interval = 1000; t.Tick += delegate { Invalidate(new Rectangle(0, 0, Width, 66)); }; t.Start();
         }
         protected override void Dispose(bool d) { if (d) t.Dispose(); base.Dispose(d); }
         protected override void OnMouseWheel(MouseEventArgs e) { month = month.AddMonths(e.Delta > 0 ? -1 : 1); Invalidate(); }
+        static Rectangle Cell(int i) { return new Rectangle(X0 + i % 7 * C + 2, Y0 + i / 7 * 30, C - 4, 28); }
+        Rectangle Row(int i) { return new Rectangle(X0 - 4, Y0 + 180 + 32 + i * 28, Width - X0 * 2 + 8, 27); }
+        /// <summary>0 to 41 a day, 100 and up an event.</summary>
+        int At(Point p) { for (int i = 0; i < 42; i++) if (Cell(i).Contains(p)) return i; int n = CalEvent.On(day, day.AddDays(1)).Count; for (int i = 0; i < Rows && i < n; i++) if (Row(i).Contains(p)) return 100 + i; return -1; }
+        protected override void OnMouseMove(MouseEventArgs e) { int h = At(e.Location); if (h != hot) { hot = h; Cursor = h < 0 ? Cursors.Default : Cursors.Hand; Invalidate(); } base.OnMouseMove(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); int h = At(e.Location); if (h >= 100) { Close(); Shell.Tool("/calendar " + CalEvent.Tag(day)); } else if (h >= 0) { day = CalEvent.First(month).AddDays(h); if (day.Month != month.Month) month = new DateTime(day.Year, day.Month, 1); Invalidate(); } }
+        protected override void OnMouseDoubleClick(MouseEventArgs e) { base.OnMouseDoubleClick(e); if (e.Button == MouseButtons.Left && At(e.Location) >= 0 && At(e.Location) < 100) { DateTime d = day; BeginInvoke(new MethodInvoker(delegate { Close(); Shell.Tool("/calendar " + CalEvent.Tag(d) + " new"); })); } }
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics; DateTime now = DateTime.Now; Theme.Draw(g, now.ToString("T"), Theme.Head, new Rectangle(X0, 8, Width - 20, 32), Theme.Text, Theme.Left); Theme.Draw(g, now.ToString("D"), Theme.Font, new Rectangle(X0, 40, Width - 20, 20), Theme.Accent, Theme.Left); Theme.Draw(g, month.ToString("y"), Theme.Bold, new Rectangle(X0, 72, 180, 28), Theme.Text, Theme.Left);
-            DateTimeFormatInfo f = CultureInfo.CurrentCulture.DateTimeFormat; int first = (int)f.FirstDayOfWeek; for (int i = 0; i < 7; i++) Theme.Draw(g, f.GetAbbreviatedDayName((DayOfWeek)((first + i) % 7)), Theme.Small, new Rectangle(X0 + i * C, 104, C, 22), Theme.Sub, Theme.Center);
-            DateTime d = month.AddDays(-(((int)month.DayOfWeek - first + 7) % 7)); for (int i = 0; i < 42; i++, d = d.AddDays(1)) { Rectangle r = new Rectangle(X0 + i % 7 * C + 2, Y0 + i / 7 * 30, C - 4, 28); bool today = d == DateTime.Today; if (today) Theme.Fill(g, Theme.Accent, r, Theme.Radius(6)); Theme.Draw(g, d.Day.ToString(), today ? Theme.Bold : Theme.Font, r, today ? Theme.OnAccent : d.Month == month.Month ? Theme.Text : Theme.Mix(Theme.Surface, Theme.Sub, .55), Theme.Center); } base.OnPaint(e);
+            for (int i = 0; i < 7; i++) Theme.Draw(g, CalEvent.DayName(i), Theme.Small, new Rectangle(X0 + i * C, 104, C, 22), Theme.Sub, Theme.Center); DateTime first = CalEvent.First(month); Dictionary<DateTime, List<CalEvent.Hit>> days = CalEvent.Days(first, first.AddDays(42)); List<CalEvent.Hit> l;
+            for (int i = 0; i < 42; i++) { DateTime d = first.AddDays(i); Rectangle r = Cell(i); bool today = d == DateTime.Today; if (today) Theme.Fill(g, Theme.Accent, r, Theme.Radius(6)); else if (hot == i) Theme.Fill(g, Theme.Hover, r, Theme.Radius(6)); if (d == day) Theme.Stroke(g, today ? Theme.Text : Theme.Accent, r, Theme.Radius(6)); Theme.Draw(g, d.Day.ToString(), today ? Theme.Bold : Theme.Font, r, today ? Theme.OnAccent : d.Month == month.Month ? Theme.Text : Theme.Mix(Theme.Surface, Theme.Sub, .55), Theme.Center); if (days.TryGetValue(d, out l)) CalEvent.Dots(g, l, r.X + r.Width / 2, r.Bottom - 6, today ? (Color?)Theme.OnAccent : null); }
+            int y = Y0 + 180 + 4; using (Pen p = new Pen(Theme.CardLine)) g.DrawLine(p, X0, y, Width - X0, y); Theme.Draw(g, CalEvent.Near(day), Theme.Bold, new Rectangle(X0, y + 4, Width - X0 * 2, 22), Theme.Text, Theme.Left); l = CalEvent.On(day, day.AddDays(1)); if (l.Count == 0) Theme.Draw(g, "Nothing planned", Theme.Font, new Rectangle(X0, y + 28, Width - X0 * 2, 22), Theme.Sub, Theme.Left);
+            for (int i = 0; i < Rows && i < l.Count; i++) { Rectangle r = Row(i); if (hot == 100 + i) Theme.Fill(g, Theme.Hover, r, Theme.Radius(6)); if (i == Rows - 1 && l.Count > Rows) { Theme.Draw(g, "+" + (l.Count - i) + " more", Theme.Font, new Rectangle(r.X + 16, r.Y, r.Width - 20, r.Height), Theme.Sub, Theme.Left); break; } Theme.Fill(g, l[i].Event.Color, new Rectangle(r.X + 4, r.Y + 6, 4, r.Height - 12), 2); Theme.Draw(g, l[i].Event.Title, Theme.Font, new Rectangle(r.X + 16, r.Y, r.Width - 96, r.Height), Theme.Text, Theme.Left); Theme.Draw(g, l[i].Event.AllDay ? "All day" : l[i].At.ToString("t"), Theme.Small, new Rectangle(r.Right - 76, r.Y, 70, r.Height), Theme.Sub, Theme.Left | TextFormatFlags.Right); } base.OnPaint(e);
         }
     }
 

@@ -193,7 +193,7 @@ namespace XPerienceME
             List<WebData> l = Settings.ShowWebItems ? WebData.ReadAll() : new List<WebData>(); if (l != null)
             {
                 foreach (WebItem i in all.ToArray()) if (!l.Exists(delegate(WebData d) { return d.Id == i.Data.Id; })) { all.Remove(i); Host.Remove(i.Page, Settings.ShowWebItems); view.Controls.Remove(i); i.Dispose(); }
-                foreach (WebData d in l) { WebData n = d; WebItem i = all.Find(delegate(WebItem x) { return x.Data.Id == n.Id; }); if (i == null) { i = new WebItem(this, n); all.Add(i); view.Controls.Add(i); i.SendToBack(); i.Keep(); } else i.Use(n); }
+                foreach (WebData d in l) { WebData n = d; WebItem i = all.Find(delegate(WebItem x) { return x.Data.Id == n.Id; }); if (i == null) { i = new WebItem(this, n); all.Add(i); view.Controls.Add(i); Layers.Raise(i); i.Keep(); } else i.Use(n); }
             }
             Behind();
         }
@@ -280,10 +280,9 @@ namespace XPerienceME
         protected override bool IsInputKey(Keys k) { return desk.Host.Reach(Page) || base.IsInputKey(k); }
         protected override void OnMouseDown(MouseEventArgs e)
         {
-            base.OnMouseDown(e); BringToFront(); foreach (Control c in Parent.Controls) if (c is StickyNote) { SendBehindNotes(); break; } if (e.Button != MouseButtons.Left) return; from = Cursor.Position; start = Bounds; moved = false; Form f = FindForm(); if (f != null) { Native.ForceForeground(f.Handle); f.ActiveControl = this; } Focus();
+            base.OnMouseDown(e); Layers.Raise(this); if (e.Button != MouseButtons.Left) return; from = Cursor.Position; start = Bounds; moved = false; Form f = FindForm(); if (f != null) { Native.ForceForeground(f.Handle); f.ActiveControl = this; } Focus();
             if (hot >= 0) return; grip = Part(e.Location); if (grip == 0 && Sheet.Contains(e.Location)) { pressed = true; desk.Host.Mouse(Page, "mousePressed", In(e.Location), e.Button, e.Clicks, 0); }
         }
-        void SendBehindNotes() { List<Control> notes = new List<Control>(); foreach (Control c in Parent.Controls) if (c is StickyNote) notes.Add(c); for (int i = notes.Count - 1; i >= 0; i--) notes[i].BringToFront(); }
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e); if (grip != 0 && e.Button == MouseButtons.Left)

@@ -101,6 +101,7 @@ namespace XPerienceME
         [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32")] public static extern bool IsIconic(IntPtr h);
         [DllImport("user32")] public static extern bool IsZoomed(IntPtr h);
+        [DllImport("user32")] public static extern IntPtr WindowFromPoint(System.Drawing.Point p);
         [DllImport("user32")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
         [DllImport("user32")] public static extern IntPtr GetParent(IntPtr h);
         [DllImport("user32")] public static extern int GetWindowLong(IntPtr h, int i);

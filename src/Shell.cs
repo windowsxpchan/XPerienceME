@@ -86,7 +86,7 @@ namespace XPerienceME
         /// <summary>ShellExecuteEx with the shell's own error messages. Returns false when nothing was started.</summary>
         public static bool Start(IWin32Window owner, string file, string args, string dir, string verb) { string page = verb == null ? WinApps.PageFor(file, args) : null; if (page != null) { Tool("/control " + page); return true; } if (verb == null && IsExplorer(file)) { Explore(ExplorerFolder(args ?? "")); return true; } return Start(owner, file, args, dir, verb, false); }
         /// <summary>Opens Windows' own control panel, not the page that stands in for it.</summary>
-        public static void StartOriginal(IWin32Window owner, string cpl) { Start(owner, "control.exe", cpl, null, null, false); }
+        public static void StartOriginal(IWin32Window owner, string cpl) { Start(owner, "rundll32.exe", "shell32.dll,Control_RunDLL " + cpl, null, null, false); }
         public static bool Start(IWin32Window owner, string file, string args, string dir, string verb, bool quiet)
         {
             Native.SHELLEXECUTEINFO i = new Native.SHELLEXECUTEINFO(); i.cbSize = Marshal.SizeOf(typeof(Native.SHELLEXECUTEINFO));

@@ -129,6 +129,9 @@ namespace XPerienceME
         public static bool SnapToGrid = true;
         public static bool ShowNotes = true;
         public static string NoteStyle = "";
+        public static bool ShowFences = true;
+        public static bool FencePeek = true;
+        public static bool FenceQuickHide = true;
         public static bool ShowWebItems = true;
         public static string WebPaperUrl = "";
         public static int WebPaperEvery = 60;
@@ -226,14 +229,11 @@ namespace XPerienceME
             StringBuilder s = new StringBuilder("; XPerienceME settings. Edit by hand if you like; the shell reloads on Save in Control Panel or at next logon.\r\n");
             foreach (FieldInfo f in Fields()) s.Append(f.Name).Append('=').Append(f.GetValue(null)).Append("\r\n");
             string tmp = file + "." + System.Diagnostics.Process.GetCurrentProcess().Id + ".tmp";
-            try
-            {
-                File.WriteAllText(tmp, s.ToString(), Encoding.UTF8);
-                if (File.Exists(file)) File.Delete(file);
-                File.Move(tmp, file);
-            }
-            catch (IOException e) { Log.Error("Settings.Save", e); }
-            catch (UnauthorizedAccessException e) { Log.Error("Settings.Save", e); }
+            // The shell and a settings window can save at the same moment.
+            for (int i = 0; ; i++)
+                try { File.WriteAllText(tmp, s.ToString(), Encoding.UTF8); if (File.Exists(file)) File.Replace(tmp, file, null); else File.Move(tmp, file); return; }
+                catch (IOException e) { if (i == 9) { Log.Error("Settings.Save", e); return; } System.Threading.Thread.Sleep(30); }
+                catch (UnauthorizedAccessException e) { if (i == 9) { Log.Error("Settings.Save", e); return; } System.Threading.Thread.Sleep(30); }
         }
         public static List<string> List(string v)
         {

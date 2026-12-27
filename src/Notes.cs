@@ -154,26 +154,34 @@ namespace XPerienceME
     }
 
     /// <summary>Every option of one note. The note itself is the preview.</summary>
-    internal class NoteStyle : ChromeForm
+    internal class NoteStyle : StyleWindow
     {
-        readonly StickyNote note; SettingsPage page;
-        public NoteStyle(StickyNote n)
+        readonly StickyNote note; public NoteStyle(StickyNote n) : base(n, "Customise note") { note = n; Fill(0); }
+        protected override void Use() { note.Restyle(); }
+        protected override void Build(SettingsPage page)
         {
-            note = n; Text = "Customise note"; SetIcon("palette"); Size = new Size(640, 640); MinimumSize = new Size(600, 360); Fill(0);
-            Rectangle w = Screen.FromControl(n).WorkingArea, r = n.Parent.RectangleToScreen(n.Bounds); StartPosition = FormStartPosition.Manual; Location = new Point(w.Right - r.Right >= r.X - w.X ? Math.Min(r.Right + 16, w.Right - Width) : Math.Max(w.X, r.X - 16 - Width), Util.Clamp(r.Y, w.Y, Math.Max(w.Y, w.Bottom - Height)));
-        }
-        void Use() { note.Restyle(); }
-        void Again() { int at = page.Scrolled; BeginInvoke(new MethodInvoker(delegate { if (!IsDisposed) Fill(at); })); }
-        void Fill(int at)
-        {
-            SettingsPage old = page; NoteData d = note.Data; page = new SettingsPage(); page.Section("Note"); Colours("Colour", d.Paper, StickyNote.Papers, delegate(string v) { d.Paper = v; }); Slide("Tint", "Lower lets more of the wallpaper through", 10, 100, d.Tint, "%", delegate(int v) { d.Tint = v; }); Slide("Width", null, StickyNote.Least.Width, 900, d.R.Width, " px", delegate(int v) { d.R.Width = v; }); Slide("Height", null, StickyNote.Least.Height, 700, d.R.Height, " px", delegate(int v) { d.R.Height = v; });
+            NoteData d = note.Data; page.Section("Note"); Colours("Colour", d.Paper, StickyNote.Papers, delegate(string v) { d.Paper = v; }); Slide("Tint", "Lower lets more of the wallpaper through", 10, 100, d.Tint, "%", delegate(int v) { d.Tint = v; }); Slide("Width", null, StickyNote.Least.Width, 900, d.R.Width, " px", delegate(int v) { d.R.Width = v; }); Slide("Height", null, StickyNote.Least.Height, 700, d.R.Height, " px", delegate(int v) { d.R.Height = v; });
             page.Section("Text"); List<string> f = new List<string>(); f.Add("Same as Windows"); foreach (FontFamily x in FontFamily.Families) if (x.Name.Length > 0) f.Add(x.Name); int sel = d.Face.Length == 0 ? 0 : f.IndexOf(d.Face); page.Pick("Font", null, f.ToArray(), Math.Max(0, sel), delegate(int i) { d.Face = i == 0 ? "" : f[i]; Use(); }); Slide("Text size", null, 7, 72, d.Points, " pt", delegate(int v) { d.Points = v; });
             Flip("Bold", d.Bold, delegate(bool v) { d.Bold = v; }); Flip("Italic", d.Italic, delegate(bool v) { d.Italic = v; }); Colours("Text colour", d.Ink, new string[] { "Black|#18202E", "White|#FFFFFF", "Blue|#1D4FD8", "Red|#C62828", "Green|#1B7F46", "Purple|#7A2FC0" }, delegate(string v) { d.Ink = v; }); page.Link("Automatic text colour", "Black or white, whichever is easier to read", "Use", delegate { d.Ink = ""; Use(); Again(); });
-            page.Section("New notes"); page.Link("Use this look for new notes", null, "Use", delegate { NoteData k = new NoteData(); k.LookLike(d); Settings.NoteStyle = k.Line().Replace('\t', '|'); Settings.Save(); }); Controls.Add(page); page.BringToFront(); page.PerformLayout(); page.Scrolled = at; if (old != null) { Controls.Remove(old); old.Dispose(); }
+            page.Section("New notes"); page.Link("Use this look for new notes", null, "Use", delegate { NoteData k = new NoteData(); k.LookLike(d); Settings.NoteStyle = k.Line().Replace('\t', '|'); Settings.Save(); });
         }
-        void Slide(string t, string x, int lo, int hi, int v, string unit, Setter<int> set) { Slider s = new Slider(lo, hi, v); s.Suffix = unit; s.Width = 250; s.Changed += delegate { set(s.Value); Use(); }; page.Row(t, x, s); }
-        void Flip(string t, bool v, Setter<bool> set) { Toggle g = new Toggle(v); g.Changed += delegate { set(g.Checked); Use(); }; page.Row(t, null, g); }
-        void Colours(string t, string now, string[] of, Setter<string> set)
+    }
+
+    /// <summary>A window with the options of one thing on the desktop, opened beside it.</summary>
+    internal abstract class StyleWindow : ChromeForm
+    {
+        SettingsPage page;
+        protected StyleWindow(Control n, string title)
+        {
+            Text = title; SetIcon("palette"); Size = new Size(640, 640); MinimumSize = new Size(600, 360);
+            Rectangle w = Screen.FromControl(n).WorkingArea, r = n.Parent.RectangleToScreen(n.Bounds); StartPosition = FormStartPosition.Manual; Height = Math.Min(Height, w.Height); Location = new Point(w.Right - r.Right >= r.X - w.X ? Math.Min(r.Right + 16, w.Right - Width) : Math.Max(w.X, r.X - 16 - Width), Util.Clamp(r.Y, w.Y, Math.Max(w.Y, w.Bottom - Height)));
+        }
+        protected abstract void Use(); protected abstract void Build(SettingsPage page);
+        protected void Again() { int at = page.Scrolled; BeginInvoke(new MethodInvoker(delegate { if (!IsDisposed) Fill(at); })); }
+        protected void Fill(int at) { SettingsPage old = page; page = new SettingsPage(); Build(page); Controls.Add(page); page.BringToFront(); page.PerformLayout(); page.Scrolled = at; if (old != null) { Controls.Remove(old); old.Dispose(); } }
+        protected void Slide(string t, string x, int lo, int hi, int v, string unit, Setter<int> set) { Slider s = new Slider(lo, hi, v); s.Suffix = unit; s.Width = 250; s.Changed += delegate { set(s.Value); Use(); }; page.Row(t, x, s); }
+        protected void Flip(string t, bool v, Setter<bool> set) { Toggle g = new Toggle(v); g.Changed += delegate { set(g.Checked); Use(); }; page.Row(t, null, g); }
+        protected void Colours(string t, string now, string[] of, Setter<string> set)
         {
             Panel h = new GlassPanel(); h.BackColor = Theme.Back; int x = 0; foreach (string s in of) { string v = s.Split('|')[1]; Swatch w = new Swatch(Theme.Parse(v, Color.White)); w.Selected = Util.Same(v, now); w.Location = new Point(x, 1); x += 31; w.Click += delegate { set(v); Use(); Again(); }; h.Controls.Add(w); }
             TextField hx = new TextField("#RRGGBB", null); hx.SetBounds(x + 4, 1, 84, 30); hx.Text = now; hx.Box.MaxLength = 7; MethodInvoker go = delegate { string v = Theme.CleanHex(hx.Text); if (v == null) { hx.Text = now; return; } if (Util.Same(v, now)) return; set(v); Use(); Again(); }; hx.Box.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; go(); } }; h.Controls.Add(hx);

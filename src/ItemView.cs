@@ -26,6 +26,10 @@ namespace XPerienceME
         public ViewMode Mode = ViewMode.Icons; public int IconSize = 48; public string[] Columns = new string[0]; public int[] ColWidths = new int[0];
         public bool FreeLayout, SingleClick, Thumbs, MultiSelect = true; public string EmptyText = ""; public int SortCol; public bool SortDesc;
         public event ItemEvent Activated; public event MenuEvent MenuWanted; public event RenameEvent Renamed; public event EventHandler SelectionChanged, ItemsMoved; public event ItemEvent ColumnClicked;
+        /// <summary>Views that share the desktop's icons, so dragging between them changes the place and not the file.</summary>
+        public bool Family; public delegate void Taker(ItemView from, List<ViewItem> items, Point at); public Taker Take; public event Setter<string[]> Dropping; public delegate void BandEvent(Rectangle r, Point screen); public event BandEvent BandMenu; public bool Editing { get { return edit != null; } }
+        /// <summary>Where in the order something dropped at this point belongs.</summary>
+        public int IndexAt(Point p) { for (int k = 0; k < Items.Count; k++) { Rectangle r = OnScreen(Items[k]); if (p.Y < r.Top || p.Y < r.Bottom && p.X < r.X + r.Width / 2) return k; } return Items.Count; }
         public DropTarget GetDropDir; public delegate string DropTarget(ViewItem over);
 
         int scroll, content; ViewItem hotItem, focus, anchor, dropItem; TextBox edit; ViewItem editing;
@@ -216,7 +220,7 @@ namespace XPerienceME
                 if (e.Y >= t.Top && e.Y <= t.Bottom) { thumbDrag = true; thumbOff = e.Y - t.Top; } else { scroll += (e.Y < t.Top ? -1 : 1) * (Height - Top0); ClampScroll(); } Invalidate(); return;
             }
             bool ctrl = (ModifierKeys & Keys.Control) != 0, shift = (ModifierKeys & Keys.Shift) != 0;
-            if (pressItem == null) { if (!ctrl && !shift) SelectNone(); pressed = e.Button == MouseButtons.Left; return; }
+            if (pressItem == null) { if (!ctrl && !shift) SelectNone(); pressed = e.Button == MouseButtons.Left || BandMenu != null && e.Button == MouseButtons.Right; return; }
             pressed = e.Button == MouseButtons.Left || e.Button == MouseButtons.Right;
             if (shift && MultiSelect && e.Button == MouseButtons.Left) Range(pressItem, ctrl);
             else if (ctrl && MultiSelect && e.Button == MouseButtons.Left) { pressItem.Selected = !pressItem.Selected; focus = anchor = pressItem; Invalidate(); FireSelection(); }
@@ -254,7 +258,7 @@ namespace XPerienceME
         protected override void OnMouseUp(MouseEventArgs e)
         {
             bool wasBand = band, wasBar = thumbDrag || sizingCol >= 0; pressed = band = thumbDrag = dragging = false; sizingCol = -1; base.OnMouseUp(e);
-            if (wasBand) { FireSelection(); return; } if (wasBar) return;
+            if (wasBand) { Invalidate(); FireSelection(); if (e.Button == MouseButtons.Right && BandMenu != null) BandMenu(bandRect, PointToScreen(e.Location)); return; } if (wasBar) return;
             if (deferSelect && pressItem != null && HitTest(e.Location) == pressItem) SelectOnly(pressItem); deferSelect = false;
             if (e.Button == MouseButtons.Right && e.Y >= Top0 && MenuWanted != null) MenuWanted(HitTest(e.Location), PointToScreen(e.Location));
             else if (e.Button == MouseButtons.Left && SingleClick && pressItem != null && ModifierKeys == Keys.None && HitTest(e.Location) == pressItem) Fire(pressItem);
@@ -267,20 +271,21 @@ namespace XPerienceME
         {
             dragging = true; System.Collections.Specialized.StringCollection c = new System.Collections.Specialized.StringCollection();
             foreach (ViewItem i in Selection) if (i.Path.Length > 0 && !i.Path.StartsWith("::")) c.Add(i.Path);
-            DataObject d = new DataObject(); if (c.Count > 0) d.SetFileDropList(c); else if (!FreeLayout) { dragging = pressed = false; return; } else d.SetData("XPerienceME.Icons", "1");
+            DataObject d = new DataObject(); if (c.Count > 0) d.SetFileDropList(c); else if (!FreeLayout && !Family) { dragging = pressed = false; return; } else d.SetData("XPerienceME.Icons", "1");
             dragSource = this; try { DoDragDrop(d, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link); } finally { dragSource = null; dragging = pressed = false; deferSelect = false; }
         }
         ViewItem DropOn(DragEventArgs e) { ViewItem i = HitTest(PointToClient(new Point(e.X, e.Y))); return i != null && !(dragSource == this && i.Selected) && GetDropDir != null && GetDropDir(i) != null ? i : null; }
         protected override void OnDragOver(DragEventArgs e)
         {
             ViewItem over = DropOn(e); if (over != dropItem) { dropItem = over; Invalidate(); }
-            if (over == null && dragSource == this) e.Effect = FreeLayout ? DragDropEffects.Move : DragDropEffects.None;
+            if (over == null && Family && dragSource != null && dragSource.Family) e.Effect = DragDropEffects.Move; else if (over == null && dragSource == this) e.Effect = FreeLayout ? DragDropEffects.Move : DragDropEffects.None;
             else e.Effect = GetDropDir == null ? DragDropEffects.None : over != null && over.Path == Places.RecycleBin ? (e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Move : DragDropEffects.None) : FileOps.Effect(e, GetDropDir(over));
         }
         protected override void OnDragLeave(EventArgs e) { dropItem = null; Invalidate(); base.OnDragLeave(e); }
         protected override void OnDragDrop(DragEventArgs e)
         {
             ViewItem over = DropOn(e); dropItem = null; Invalidate(); Point p = PointToClient(new Point(e.X, e.Y));
+            if (over == null && Family && dragSource != null && dragSource.Family && !(dragSource == this && FreeLayout)) { ItemView from = dragSource; List<ViewItem> l = from.Selection; if (l.Count > 0 && Take != null) BeginInvoke(new MethodInvoker(delegate { Take(from, l, p); })); return; }
             if (over == null && dragSource == this)
             {
                 if (!FreeLayout) return;
@@ -288,7 +293,7 @@ namespace XPerienceME
                 if (ItemsMoved != null) ItemsMoved(this, EventArgs.Empty); Arrange(); return;
             }
             if (over != null && over.Path == Places.RecycleBin) { string[] f = e.Data.GetData(DataFormats.FileDrop) as string[]; if (f != null) FileOps.Delete(this, new List<string>(f), false); return; }
-            if (GetDropDir != null) FileOps.Drop(this, e, GetDropDir(over));
+            if (over == null && Dropping != null) { string[] f = e.Data.GetData(DataFormats.FileDrop) as string[]; if (f != null) Dropping(f); } if (GetDropDir != null) FileOps.Drop(this, e, GetDropDir(over));
         }
 
         // ---- keyboard ----
