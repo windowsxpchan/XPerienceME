@@ -119,7 +119,7 @@ namespace XPerienceME
         }
         void PaintPc(Graphics g, Rectangle r)
         {
-            int x = r.X + 16, w = r.Width - 32; Spot(g, new Rectangle(x - 6, r.Y + 8, w + 12, 26), delegate { Close(); Shell.Start(null, "taskmgr.exe", "", null, null); }, true); Theme.Draw(g, "This computer", Theme.Bold, new Rectangle(x, r.Y + 8, w, 26), Theme.Text, Theme.Left);
+            int x = r.X + 16, w = r.Width - 32; Spot(g, new Rectangle(x - 6, r.Y + 8, w + 12, 26), delegate { Close(); Shell.Tool("/taskmgr performance"); }, true); Theme.Draw(g, "This computer", Theme.Bold, new Rectangle(x, r.Y + 8, w, 26), Theme.Text, Theme.Left);
             Native.MEMORYSTATUSEX m = new Native.MEMORYSTATUSEX(); m.dwLength = Marshal.SizeOf(m); Native.GlobalMemoryStatusEx(ref m); double used = m.ullTotalPhys == 0 ? 0 : 1 - m.ullAvailPhys / (double)m.ullTotalPhys; string root = Path.GetPathRoot(Environment.SystemDirectory); double full = 0; string free = ""; try { DriveInfo d = new DriveInfo(root); full = 1 - d.TotalFreeSpace / (double)d.TotalSize; free = Util.FormatSize(d.TotalFreeSpace) + " free"; } catch (IOException) { } catch (UnauthorizedAccessException) { }
             Bar(g, x, r.Y + 40, w, "Processor", cpu < 0 ? "" : cpu + "%", Math.Max(0, cpu) / 100.0); Bar(g, x, r.Y + 76, w, "Memory", Util.FormatSize((long)m.ullAvailPhys) + " free", used); Bar(g, x, r.Y + 112, w, "Disk " + root.TrimEnd('\\'), free, full);
         }

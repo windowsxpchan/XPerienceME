@@ -84,7 +84,9 @@ namespace XPerienceME
         public static void Explore(string path) { Tool("/explore " + Util.Quote(path)); }
 
         /// <summary>ShellExecuteEx with the shell's own error messages. Returns false when nothing was started.</summary>
-        public static bool Start(IWin32Window owner, string file, string args, string dir, string verb) { return Start(owner, file, args, dir, verb, false); }
+        public static bool Start(IWin32Window owner, string file, string args, string dir, string verb) { string page = verb == null ? WinApps.PageFor(file, args) : null; if (page != null) { Tool("/control " + page); return true; } return Start(owner, file, args, dir, verb, false); }
+        /// <summary>Opens Windows' own control panel, not the page that stands in for it.</summary>
+        public static void StartOriginal(IWin32Window owner, string cpl) { Start(owner, "control.exe", cpl, null, null, false); }
         public static bool Start(IWin32Window owner, string file, string args, string dir, string verb, bool quiet)
         {
             Native.SHELLEXECUTEINFO i = new Native.SHELLEXECUTEINFO(); i.cbSize = Marshal.SizeOf(typeof(Native.SHELLEXECUTEINFO));
@@ -185,6 +187,7 @@ namespace XPerienceME
         {
             string low = cmd.Trim().ToLowerInvariant();
             if (low == "control" || low == "control.exe") { Tool("/control"); return true; }
+            if (low == "taskmgr" || low == "taskmgr.exe") { Tool("/taskmgr"); return true; }
             if (low == "explorer" || low == "explorer.exe") { Explore(Places.Documents); return true; }
             string f, a; SplitCommand(cmd, out f, out a);
             string to = a.Trim().Trim('"'); if (verb == null && (Util.Same(f, "explorer") || Util.Same(f, "explorer.exe")) && to.Length > 0 && Directory.Exists(to)) f = to;

@@ -120,7 +120,7 @@ namespace XPerienceME
     internal static class SysIcons
     {
         const string Explorer = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", List = Explorer + @"\Shell Icons", Own = @"SOFTWARE\XPerienceME\Icons";
-        static readonly string[] map = { "0|file", "3|folder", "4|folder", "8|drive", "11|drive-cd", "9|drive-net", "15|computer", "17|network", "31|recycle", "32|recycle-full" };
+        static readonly string[] map = { "0|file", "2|app", "3|folder", "4|folder", "5|drive-floppy", "6|drive-floppy", "7|drive-usb", "8|drive", "9|drive-net", "10|drive-net", "11|drive-cd", "12|drive", "13|network", "15|computer", "16|printers", "17|network", "18|network", "19|programs", "20|documents", "21|control", "22|search", "23|help", "24|run", "31|recycle", "32|recycle-full", "34|desktop", "35|control", "36|programs", "37|printers", "38|fonts", "39|taskbar", "40|music", "43|favorites" };
         static readonly string[] places = { "{20D04FE0-3AEA-1069-A2D8-08002B30309D}||computer", "{450D8FBA-AD25-11D0-98A8-0800361B1103}||documents", "{208D2C60-3AEA-1069-A2D7-08002B30309D}||network", "{645FF040-5081-101B-9F08-00AA002F954E}||recycle", "{645FF040-5081-101B-9F08-00AA002F954E}|Empty|recycle", "{645FF040-5081-101B-9F08-00AA002F954E}|Full|recycle-full" };
         static string Dir { get { return Path.Combine(Setup.Dir, "Icons"); } }
         public static bool On { get { using (RegistryKey k = Registry.LocalMachine.OpenSubKey(Own)) return k != null; } }
@@ -139,14 +139,33 @@ namespace XPerienceME
             {
                 string[] f = m.Split('|'); if (!done.Contains(f[2])) continue; using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Place(f[0]))) { object was = k.GetValue(f[1], null, RegistryValueOptions.DoNotExpandEnvironmentNames); if (was != null && Convert.ToString(was).IndexOf(Dir, StringComparison.OrdinalIgnoreCase) < 0) own.SetValue(f[0] + "|" + f[1], was); k.SetValue(f[1], Path.Combine(Dir, f[2] + ".ico") + ",0"); }
             }
-            Tell();
+            Types(done); Tell();
+        }
+        /// <summary>Gives this account's documents the same pictures, but only types whose picture comes from Windows. One that belongs to another program keeps it.</summary>
+        static void Types(List<string> done)
+        {
+            string win = Environment.GetEnvironmentVariable("SystemRoot"), pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles); using (RegistryKey own = Registry.CurrentUser.CreateSubKey(@"Software\XPerienceME\Icons")) foreach (KeyValuePair<string, string> t in Ico.Types)
+            {
+                string id; using (RegistryKey k = Registry.ClassesRoot.OpenSubKey(t.Key)) id = k == null ? "" : Convert.ToString(k.GetValue("", "")); if (id.Length == 0 || id.IndexOf('\\') >= 0) continue; string was; using (RegistryKey k = Registry.ClassesRoot.OpenSubKey(id + @"\DefaultIcon")) { if (k == null) continue; was = Environment.ExpandEnvironmentVariables(Convert.ToString(k.GetValue("", ""))).Trim('"'); }
+                bool ours = was.StartsWith(Dir, StringComparison.OrdinalIgnoreCase), theirs = was.IndexOf('\\') < 0 && was.IndexOf('%') < 0; foreach (string s in new string[] { win, pf + @"\Windows ", pf + @"\Internet Explorer", pf + @"\Outlook Express", pf + @"\NetMeeting" }) if (was.StartsWith(s, StringComparison.OrdinalIgnoreCase)) theirs = true; if (was.IndexOf('%') >= 0 || !ours && !theirs) continue; Write(t.Value, done); if (!done.Contains(t.Value)) continue;
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + id + @"\DefaultIcon")) { object old = k.GetValue("", null, RegistryValueOptions.DoNotExpandEnvironmentNames); if (own.GetValue("type|" + id) == null) own.SetValue("type|" + id, old ?? ""); k.SetValue("", Path.Combine(Dir, t.Value + ".ico") + ",0"); }
+            }
+        }
+        static void Untype()
+        {
+            using (RegistryKey own = Registry.CurrentUser.OpenSubKey(@"Software\XPerienceME\Icons")) foreach (string n in own.GetValueNames())
+            {
+                if (!n.StartsWith("type|")) continue; string id = @"Software\Classes\" + n.Substring(5), was = Convert.ToString(own.GetValue(n, "", RegistryValueOptions.DoNotExpandEnvironmentNames)); using (RegistryKey k = Registry.CurrentUser.OpenSubKey(id + @"\DefaultIcon", true)) { if (k == null) continue; if (Convert.ToString(k.GetValue("")).IndexOf(Dir, StringComparison.OrdinalIgnoreCase) < 0) continue; if (was.Length > 0) { k.SetValue("", was, was.IndexOf('%') >= 0 ? RegistryValueKind.ExpandString : RegistryValueKind.String); continue; } }
+                Registry.CurrentUser.DeleteSubKey(id + @"\DefaultIcon", false); bool empty; using (RegistryKey k = Registry.CurrentUser.OpenSubKey(id)) empty = k != null && k.ValueCount == 0 && k.SubKeyCount == 0; if (empty) Registry.CurrentUser.DeleteSubKey(id, false);
+            }
         }
         public static void Restore()
         {
+
             if (Registry.CurrentUser.OpenSubKey(@"Software\XPerienceME\Icons") != null)
             {
                 using (RegistryKey own = Registry.CurrentUser.OpenSubKey(@"Software\XPerienceME\Icons")) foreach (string m in places) { string[] f = m.Split('|'); using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Place(f[0]), true)) { if (k == null) continue; object was = own.GetValue(f[0] + "|" + f[1]); if (was == null) k.DeleteValue(f[1], false); else k.SetValue(f[1], was); } }
-                Registry.CurrentUser.DeleteSubKeyTree(@"Software\XPerienceME\Icons");
+                Untype(); Registry.CurrentUser.DeleteSubKeyTree(@"Software\XPerienceME\Icons");
             }
             if (On)
             {

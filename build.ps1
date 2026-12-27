@@ -6,7 +6,7 @@ if (-not (Test-Path $csc)) { throw 'The .NET Framework 3.5 feature is not enable
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 $opts = @('/nologo', '/noconfig', '/target:winexe', '/platform:x86', '/optimize+', '/warn:4', '/codepage:65001', "/out:$dist\XPerienceME.exe", "/win32manifest:$root\src\app.manifest",
-    '/r:System.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Xml.dll')
+    '/r:System.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Xml.dll', '/r:System.Management.dll', '/r:System.ServiceProcess.dll')
 $opts += "/win32icon:$root\assets\XPerienceME.ico", "/resource:$root\assets\logon.ui,logon.ui"
 & $csc $opts "$root\src\*.cs"
 if ($LASTEXITCODE -ne 0) { throw "Compile failed ($LASTEXITCODE)" }

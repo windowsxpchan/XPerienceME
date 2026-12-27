@@ -30,12 +30,33 @@ namespace XPerienceME
         [DllImport("winmm")] static extern int mixerSetControlDetails(IntPtr h, ref DETAILS d, int f);
         const int VOLUME = 0x50030001, MUTE = 0x20010002;
 
-        static bool Access(int type, bool set, ref int value, out int max)
+        /// <summary>One thing that makes or takes in sound, such as the CD player or a microphone.</summary>
+        public class Line { public int Id = -1; public bool Rec, Main; public string Name = ""; }
+        static int Open(bool rec, out IntPtr h) { int r = mixerOpen(out h, Sounds.Preferred(rec), IntPtr.Zero, IntPtr.Zero, rec ? 0x20000000 : 0x10000000); return r == 0 ? 0 : mixerOpen(out h, 0, IntPtr.Zero, IntPtr.Zero, 0); } // the mixer that belongs to the chosen device
+        public static List<Line> Lines(bool rec)
         {
-            max = 65535; IntPtr h; if (mixerOpen(out h, 0, IntPtr.Zero, IntPtr.Zero, 0) != 0) return false; IntPtr pc = IntPtr.Zero, pv = IntPtr.Zero;
+            List<Line> l = new List<Line>(); IntPtr h; if (Open(rec, out h) != 0) return l; try
+            {
+                LINE d = new LINE(); d.cb = Marshal.SizeOf(typeof(LINE)); d.type = rec ? 7 : 4; if (mixerGetLineInfo(h, ref d, 3) != 0) return l; int n = d.connections; Add(l, d, rec, true);
+                for (int i = 0; i < n; i++) { LINE s = new LINE(); s.cb = d.cb; s.dst = d.dst; s.src = i; if (mixerGetLineInfo(h, ref s, 1) == 0) Add(l, s, rec, false); }
+            }
+            finally { mixerClose(h); } return l.FindAll(delegate(Line x) { return x.Main && !rec || Level(x) >= 0; });
+        }
+        static void Add(List<Line> l, LINE d, bool rec, bool main) { Line x = new Line(); x.Id = d.id; x.Rec = rec; x.Main = main; x.Name = d.name; l.Add(x); }
+        /// <summary>0 to 100, or -1 when this line has no volume.</summary>
+        public static int Level(Line l) { int v = 0, m; return Access(l, VOLUME, false, ref v, out m) && m > 0 ? (int)Math.Round(v * 100.0 / m) : -1; }
+        public static void SetLevel(Line l, int v) { int m; v = Util.Clamp(v, 0, 100); Access(l, VOLUME, true, ref v, out m); }
+        /// <summary>1 muted, 0 not, -1 when it can't be.</summary>
+        public static int Silent(Line l) { int v = 0, m; return Access(l, MUTE, false, ref v, out m) ? v != 0 ? 1 : 0 : -1; }
+        public static void Silence(Line l, bool on) { int v = on ? 1 : 0, m; Access(l, MUTE, true, ref v, out m); }
+        static readonly Line Master = new Line();
+        static bool Access(int type, bool set, ref int value, out int max) { return Access(Master, type, set, ref value, out max); }
+        static bool Access(Line which, int type, bool set, ref int value, out int max)
+        {
+            max = 65535; IntPtr h; if (Open(which.Rec, out h) != 0) return false; IntPtr pc = IntPtr.Zero, pv = IntPtr.Zero;
             try
             {
-                LINE l = new LINE(); l.cb = Marshal.SizeOf(typeof(LINE)); l.type = 4; if (mixerGetLineInfo(h, ref l, 3) != 0) return false; int cb = Marshal.SizeOf(typeof(CONTROL)); pc = Marshal.AllocHGlobal(cb);
+                LINE l = new LINE(); l.cb = Marshal.SizeOf(typeof(LINE)); l.type = 4; l.id = which.Id; if (mixerGetLineInfo(h, ref l, which.Id == -1 ? 3 : 2) != 0) return false; int cb = Marshal.SizeOf(typeof(CONTROL)); pc = Marshal.AllocHGlobal(cb);
                 CONTROLS c = new CONTROLS(); c.cb = Marshal.SizeOf(typeof(CONTROLS)); c.lineId = l.id; c.type = type; c.count = 1; c.cbCtl = cb; c.ctl = pc; if (mixerGetLineControls(h, ref c, 2) != 0) return false;
                 CONTROL k = (CONTROL)Marshal.PtrToStructure(pc, typeof(CONTROL)); if (type == VOLUME) max = k.max; pv = Marshal.AllocHGlobal(4); DETAILS d = new DETAILS(); d.cb = Marshal.SizeOf(typeof(DETAILS)); d.id = k.id; d.channels = 1; d.cbDetails = 4; d.data = pv;
                 if (set) { Marshal.WriteInt32(pv, type == VOLUME ? (int)((long)value * max / 100) : value); return mixerSetControlDetails(h, ref d, 0) == 0; } if (mixerGetControlDetails(h, ref d, 0) != 0) return false; value = Marshal.ReadInt32(pv); return true;
@@ -85,7 +106,7 @@ namespace XPerienceME
         {
             Size = new Size(300, 100); bool ok = Mixer.Available; FlatButton m = new FlatButton("", Mixer.Muted ? "mute" : "volume", null); m.Quiet = true; m.SetBounds(12, 14, 34, 32); m.Click += delegate { Mixer.Muted = !Mixer.Muted; m.Glyph = Mixer.Muted ? "mute" : "volume"; m.Invalidate(); changed(); };
             Slider s = new Slider(0, 100, Mixer.Volume); s.SetBounds(50, 18, 238, 24); s.Suffix = "%"; s.Changed += delegate { Mixer.Volume = s.Value; }; s.Released += delegate { System.Media.SystemSounds.Beep.Play(); };
-            FlatButton o = new FlatButton(ok ? "Open volume control" : "No sound device found", "props", delegate { Close(); Shell.Start(null, "sndvol32.exe", "", null, null); }); o.Location = new Point(12, 58); o.Enabled = m.Enabled = s.Enabled = ok; Controls.AddRange(new Control[] { m, s, o });
+            FlatButton o = new FlatButton(ok ? "Open volume control" : "No sound device found", "props", delegate { Close(); Shell.Tool("/control sound"); }); o.Location = new Point(12, 58); o.Enabled = m.Enabled = s.Enabled = ok; Controls.AddRange(new Control[] { m, s, o });
         }
     }
 

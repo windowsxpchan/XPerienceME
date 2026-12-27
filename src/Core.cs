@@ -77,6 +77,15 @@ namespace XPerienceME
         public static bool ShowQuickLaunch = true;
         public static bool ShowDesktopButton = true;
         public static bool ShowVolume = true;
+        public static bool ModernTray = true;
+        public static bool TaskOnTop = false;
+        public static bool TaskEveryone = true;
+        public static int TaskSpeed = 1500; // milliseconds between readings, 0 is paused
+        public static string PadFont = "Lucida Console";
+        public static int PadSize = 10;
+        public static int PadStyle = 0;
+        public static bool PadWrap = true;
+        public static bool PadStatus = true;
         public static bool ShowClock = true;
         public static bool ShowDate = true;
         public static bool ShowSeconds = false;

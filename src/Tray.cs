@@ -8,7 +8,7 @@ using Microsoft.Win32;
 
 namespace XPerienceME
 {
-    internal class TrayIcon { public IntPtr Wnd; public int Id, Callback, Version; public Image Picture; public string Tip = "", Key = ""; public bool Hidden; }
+    internal class TrayIcon { public IntPtr Wnd; public int Id, Callback, Version; public Image Picture; public string Tip = "", Key = "", Class = ""; public bool Hidden; }
 
     /// <summary>
     /// Owns the hidden Shell_TrayWnd window that Shell_NotifyIcon and SHAppBarMessage talk to,
@@ -88,10 +88,10 @@ namespace XPerienceME
             if (msg == 2) { if (i == null) return false; Icons.Remove(i); Fire(); return true; }
             if (msg == 3) return i != null;
             if (msg == 4) { if (i == null || lim < n + 804) return false; i.Version = Marshal.ReadInt32(data, n + 800); return true; }
-            if (msg == 0) { if (i != null || !Native.IsWindow(wnd)) return false; i = new TrayIcon(); i.Wnd = wnd; i.Id = id; int pid; Native.GetWindowThreadProcessId(wnd, out pid); i.Key = ProcName(pid) + ":" + id; Icons.Add(i); }
+            if (msg == 0) { if (i != null || !Native.IsWindow(wnd)) return false; i = new TrayIcon(); i.Wnd = wnd; i.Id = id; int pid; Native.GetWindowThreadProcessId(wnd, out pid); i.Key = ProcName(pid) + ":" + id; i.Class = Native.ClassName(wnd); Icons.Add(i); Log.Write("Tray icon " + i.Key + " from " + i.Class); }
             else if (msg != 1 || i == null) return false;
             if ((flags & 1) != 0) i.Callback = Marshal.ReadInt32(data, n + 16);
-            if ((flags & 2) != 0) { IntPtr copy = Native.CopyIcon(new IntPtr(Marshal.ReadInt32(data, n + 20))); i.Picture = Ico.FromHandle(copy, true); }
+            if ((flags & 2) != 0) { IntPtr copy = Native.CopyIcon(new IntPtr(Marshal.ReadInt32(data, n + 20))); TrayArt.Forget(i.Picture); i.Picture = Ico.FromHandle(copy, true); }
             if ((flags & 4) != 0) i.Tip = Str(data, n + 24, cb <= 152 ? 64 : 128, lim);
             if ((flags & 8) != 0 && lim >= n + 288 && (Marshal.ReadInt32(data, n + 284) & 1) != 0) i.Hidden = (Marshal.ReadInt32(data, n + 280) & 1) != 0;
             if ((flags & 16) != 0 && lim >= n + 936)

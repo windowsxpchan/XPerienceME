@@ -34,6 +34,7 @@ namespace XPerienceME
         static void Shot(Form f, string name) { using (f) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-5000, -5000); f.Show(); Pump(900); Save(f, name); } }
         static void Pump(int ms) { int t = Environment.TickCount; while (Environment.TickCount - t < ms) { Application.DoEvents(); System.Threading.Thread.Sleep(10); } }
         static void Save(Form f, string name) { using (Bitmap b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(Point.Empty, f.Size)); b.Save(Path.Combine(dir, name + ".png")); } }
-        static void Sheet() { List<string> n = new List<string>(Ico.Names()); int per = 12; using (Bitmap b = new Bitmap(per * 76, (n.Count + per - 1) / per * 76)) { using (Graphics g = Graphics.FromImage(b)) { g.Clear(Color.White); for (int i = 0; i < n.Count; i++) g.DrawImage(Ico.Get(n[i], 48), i % per * 76 + 14, i / per * 76 + 14, 48, 48); } b.Save(Path.Combine(dir, "icons.png")); } }
+        public static int Icons(string file) { dir = Path.GetDirectoryName(Path.GetFullPath(file)); Sheet(); return 0; }
+        static void Sheet() { List<string> n = new List<string>(Ico.Names()); int per = 14; using (Bitmap b = new Bitmap(per * 76, (n.Count + per - 1) / per * 76)) { using (Graphics g = Graphics.FromImage(b)) { g.Clear(Color.White); for (int i = 0; i < n.Count; i++) { int x = i % per * 76, y = i / per * 76; g.DrawImage(Ico.Get(n[i], 48), x + 4, y + 14, 48, 48); g.DrawImage(Ico.Get(n[i], 16), x + 56, y + 46, 16, 16); } } b.Save(Path.Combine(dir, "icons.png")); } }
     }
 }

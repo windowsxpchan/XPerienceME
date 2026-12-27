@@ -110,7 +110,7 @@ namespace XPerienceME
             foreach (IntPtr h in new List<IntPtr>(frames.Keys)) if (!now.Contains(h)) { frames[h].Dispose(); frames.Remove(h); }
             if (busy) { Later(); return; } foreach (IntPtr h in now) { Frame f; if (!frames.TryGetValue(h, out f)) { f = new Frame(); f.H = h; f.Title = Native.WindowText(h); f.Icon = Icon(h); frames[h] = f; } Native.RECT l; if (f.Shown && Native.GetWindowRect(f.L[0].Handle, out l) && l.ToRectangle() != new Rectangle(f.R.X, f.R.Y, f.R.Width, f.Cap)) f.Key = ""; Place(f); }
         }
-        static Image Icon(IntPtr h) { Image i = WindowList.IconOf(h, 16); return i == null || i.Width == 16 ? i : Ico.Resize(i, 16, 16); }
+        static Image Icon(IntPtr h) { string own = Settings.ModernIcons ? IconArt.ForWindow(h) : null; if (own != null) return Ico.Get(own, 16); Image i = WindowList.IconOf(h, 16); return i == null || i.Width == 16 ? i : Ico.Resize(i, 16, 16); }
         bool Standard(IntPtr h)
         {
             if (!Native.IsWindowVisible(h) || Native.IsIconic(h) || (Native.GetWindowLong(h, Native.GWL_STYLE) & 0xC00000) != 0xC00000) return false; bool no; if (refused.TryGetValue(h, out no)) return !no;

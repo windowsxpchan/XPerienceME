@@ -26,8 +26,8 @@ namespace XPerienceME
             foreach (int k in order) { if (Native.SendMessageTimeout(h, Native.WM_GETICON, new IntPtr(k), IntPtr.Zero, 2, 80, out r) == IntPtr.Zero) break; Image i = Ico.FromHandle(r, false); if (i != null) return i; }
             foreach (int k in size > 16 ? new int[] { -14, -34 } : new int[] { -34, -14 }) { Image i = Ico.FromHandle(Native.GetClassLong(h, k), false); if (i != null) return i; } return null;
         }
-        public static Image Sized(IntPtr h, int px) { Image i = IconOf(h, px); return i == null || i.Width == px ? i : Ico.Resize(i, px, px); }
-        public static string AppOf(IntPtr h) { int pid; Native.GetWindowThreadProcessId(h, out pid); try { using (Process p = Process.GetProcessById(pid)) { if (p.ProcessName != "XPerienceME") return p.ProcessName; string t = Native.WindowText(h); return t == "Run" || t == "Control Panel" ? t : "Explorer"; } } catch (ArgumentException) { return pid.ToString(); } catch (InvalidOperationException) { return pid.ToString(); } }
+        public static Image Sized(IntPtr h, int px) { string own = Settings.ModernIcons ? IconArt.ForWindow(h) : null; if (own != null) return Ico.Get(own, px); Image i = IconOf(h, px); return i == null || i.Width == px ? i : Ico.Resize(i, px, px); }
+        public static string AppOf(IntPtr h) { int pid; Native.GetWindowThreadProcessId(h, out pid); try { using (Process p = Process.GetProcessById(pid)) { if (p.ProcessName != "XPerienceME") return p.ProcessName; string t = Native.WindowText(h); string own = WinApps.Behind(t); return own != null ? own : t == "Run" || t == "Control Panel" ? t : "Explorer"; } } catch (ArgumentException) { return pid.ToString(); } catch (InvalidOperationException) { return pid.ToString(); } }
         public static void Activate(IntPtr h) { if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 9); Native.ForceForeground(Native.GetLastActivePopup(h)); }
         public static void Close(IntPtr h) { Native.PostMessage(h, Native.WM_SYSCOMMAND, new IntPtr(0xF060), IntPtr.Zero); }
     }
@@ -43,12 +43,12 @@ namespace XPerienceME
         {
             args = ""; int pid; Native.GetWindowThreadProcessId(h, out pid); string exe;
             try { using (Process p = Process.GetProcessById(pid)) exe = p.MainModule.FileName; } catch (ArgumentException) { return null; } catch (InvalidOperationException) { return null; } catch (System.ComponentModel.Win32Exception) { return null; }
-            if (Util.Same(Path.GetFileName(exe), Path.GetFileName(Shell.Exe))) { string t = Native.WindowText(h); args = t == "Control Panel" ? "/control" : t == "Run" ? "/run" : Snap.GetProp(h, "XPerienceME.Explorer") != IntPtr.Zero ? "/explore" : ""; return args.Length > 0 ? Shell.Exe : null; }
+            if (Util.Same(Path.GetFileName(exe), Path.GetFileName(Shell.Exe))) { string t = Native.WindowText(h), own = WinApps.Behind(t); if (own != null) { string f = WinApps.On ? WinApps.Real(own + ".exe") : null; if (f != null) return f; args = "/" + (own == "msinfo32" ? "sysinfo" : own); return Shell.Exe; } args = t == "Control Panel" ? "/control" : t == "Run" ? "/run" : Snap.GetProp(h, "XPerienceME.Explorer") != IntPtr.Zero ? "/explore" : ""; return args.Length > 0 ? Shell.Exe : null; }
             foreach (string s in new string[] { "rundll32.exe", "java.exe", "javaw.exe", "wscript.exe" }) if (Util.Same(Path.GetFileName(exe), s)) return null; return exe;
         }
         public static string NameOf(string exe, string args)
         {
-            if (args.Length > 0) return args == "/control" ? "Control Panel" : args == "/run" ? "Run" : "File Explorer"; string n = null;
+            if (args.Length > 0) return args == "/control" ? "Control Panel" : args == "/run" ? "Run" : args == "/taskmgr" ? "Task Manager" : args == "/notepad" ? "Notepad" : args == "/sysinfo" ? "System Information" : "File Explorer"; string n = null;
             try { n = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch (IOException) { } n = n == null ? "" : n.Trim(); foreach (char c in Path.GetInvalidFileNameChars()) n = n.Replace(c, ' '); return n.Length > 0 && n.Length < 60 ? n : Path.GetFileNameWithoutExtension(exe);
         }
         static string[] Files() { try { return Directory.Exists(Places.QuickLaunch) ? Directory.GetFiles(Places.QuickLaunch) : new string[0]; } catch (IOException) { return new string[0]; } catch (UnauthorizedAccessException) { return new string[0]; } }
@@ -67,14 +67,14 @@ namespace XPerienceME
         /// <summary>Our own icon for a pin, or null for the shortcut's.</summary>
         public static string Icon(string f)
         {
-            if (f.EndsWith(".scf", StringComparison.OrdinalIgnoreCase)) return "desktop"; string[] r = Read(f); if (!Util.Same(r[0], Shell.Exe)) return null; return r[1] == "/control" ? "control" : r[1] == "/run" ? "run" : r[1] == "/explore" ? "folder" : null;
+            if (f.EndsWith(".scf", StringComparison.OrdinalIgnoreCase)) return "desktop"; string[] r = Read(f); if (!Util.Same(r[0], Shell.Exe)) return null; return r[1] == "/control" ? "control" : r[1] == "/run" ? "run" : r[1] == "/explore" ? "folder" : r[1] == "/taskmgr" ? "taskmgr" : r[1] == "/notepad" ? "notepad" : r[1] == "/sysinfo" ? "system" : null;
         }
     }
 
     internal class Taskbar : Form
     {
         class Zone { public Rectangle R; public string Kind; public object Data; public string Tip = ""; }
-        readonly bool real; readonly List<Zone> zones = new List<Zone>(); readonly List<TaskWin> tasks = new List<TaskWin>(); Zone hot, down; readonly ToolTip tip = new ToolTip();
+        readonly bool real; readonly List<Zone> zones = new List<Zone>(); readonly List<TaskWin> tasks = new List<TaskWin>(); Zone hot, down; readonly Hint tip;
         readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer(), hide = new System.Windows.Forms.Timer(), hover = new System.Windows.Forms.Timer(); int shellHook, ticks; bool registered, tucked, trayOpen, fullscreen; string clockText = "", dateText = ""; IntPtr activeWnd;
         List<string> quick = new List<string>(); FileSystemWatcher quickWatch; readonly List<IntPtr> minimised = new List<IntPtr>(); Hotkeys keys;
         public TrayHost Tray; public StartMenu Start; public DesktopForm Desktop; DateTime startClosed;
@@ -89,7 +89,7 @@ namespace XPerienceME
             Start = new StartMenu(this); Start.VisibleChanged += delegate { if (!Start.Visible) startClosed = DateTime.Now; Invalidate(); };
             clock.Interval = 1000; clock.Tick += delegate { Tick(); }; hide.Interval = 120; hide.Tick += delegate { AutoHideTick(); }; rest.Interval = 380; rest.Tick += delegate { rest.Stop(); Rested(); }; follow.Tick += delegate { if (follow.Interval == 700) { follow.Interval = 3500; if (Settings.ScreensFollow && Setup.IsShell && XPerienceME.Glass.PaperStale) { try { XPerienceME.Glass.UsePaper(); } catch (System.Runtime.InteropServices.ExternalException x) { Log.Error("Wallpaper", x); } if (Desktop != null) Desktop.SettingsChanged(); paperVersion++; Invalidate(); } return; } follow.Stop(); Follow(); }; hover.Interval = 600; hover.Tick += delegate { hover.Stop(); if (hot != null && hot.Kind == "task") WindowList.Activate(((List<TaskWin>)hot.Data)[0].H); };
             address = new AddressBar(this); address.TabStop = address.Box.TabStop = false; address.Visible = false; Controls.Add(address); Weather.Changed += delegate { if (!IsDisposed) LayoutBar(); }; if (real) Load += delegate { Weather.Start(this); };
-            tip.ShowAlways = true; LoadQuick(); Place();
+            tip = new Hint(this); LoadQuick(); Place();
         }
         protected override bool ShowWithoutActivation { get { return true; } }
         protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.ExStyle |= Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE; return p; } }
@@ -151,7 +151,7 @@ namespace XPerienceME
             string hk = hot == null ? null : hot.Kind; Rectangle hr = hot == null ? Rectangle.Empty : hot.R; zones.Clear(); if (tucked) return; int W = Home.Width, H = Home.Height, sw = 0;
             if (Settings.ShowStartText && Settings.StartText.Length > 0) using (Font f = StartFont) sw = TextRenderer.MeasureText(Settings.StartText, f).Width + 2;
             List<TrayIcon> vis = new List<TrayIcon>(); int hidden = 0;
-            if (Tray != null) { List<string> hid = Settings.List(Settings.HiddenTrayIcons); int shown = 0; for (int k = Tray.Icons.Count - 1; k >= 0; k--) { TrayIcon i = Tray.Icons[k]; if (i.Hidden || i.Picture == null) continue; bool h = hid.Contains(i.Key) || (Settings.HideTrayOverflow && shown >= Settings.TrayVisibleIcons); if (h) hidden++; else shown++; if (!h || trayOpen) vis.Insert(0, i); } }
+            if (Tray != null) { List<string> hid = Settings.List(Settings.HiddenTrayIcons); int shown = 0; for (int k = Tray.Icons.Count - 1; k >= 0; k--) { TrayIcon i = Tray.Icons[k]; if (i.Hidden || i.Picture == null || TrayArt.Spare(i)) continue; bool h = hid.Contains(i.Key) || (Settings.HideTrayOverflow && shown >= Settings.TrayVisibleIcons); if (h) hidden++; else shown++; if (!h || trayOpen) vis.Insert(0, i); } }
             Size ct = Size.Empty; if (Settings.ShowClock) { ct = TextRenderer.MeasureText(clockText.Length == 0 ? "00:00" : clockText, Theme.Font); Size d = TextRenderer.MeasureText(dateText, Theme.Font); if (Settings.ShowDate) ct = new Size(Math.Max(ct.Width, d.Width), ct.Height); }
             List<FolderBar> bars = Bars(); Rectangle box = Rectangle.Empty;
             if (Vert)
@@ -239,7 +239,7 @@ namespace XPerienceME
                         break;
                     case "quick": if (h) Theme.Fill(g, Theme.BarHover, r, rad); string q = (string)z.Data; int qp = Math.Min(Px, r.Width - 4); string own = Pins.Icon(q); Image qi = own != null ? Ico.Get(own, qp) : IconLoader.Request(q, false, qp, false, this, delegate { Invalidate(); }); g.DrawImage(qi, r.X + (r.Width - qp) / 2, r.Y + (r.Height - qp) / 2, qp, qp); break;
                     case "task": PaintTask(g, z, h, rad); break;
-                    case "tray": if (h) Theme.Fill(g, Theme.BarHover, r, rad); g.DrawImage(((TrayIcon)z.Data).Picture, r.X + (r.Width - 16) / 2, r.Y + (r.Height - 16) / 2, 16, 16); break;
+                    case "tray": if (h) Theme.Fill(g, Theme.BarHover, r, rad); TrayArt.Draw(g, (TrayIcon)z.Data, r); break;
                     case "volume": if (h) Theme.Fill(g, Theme.BarHover, r, rad); Ico.DrawGlyph(g, Mixer.Muted ? "mute" : "volume", r, 18, Theme.BarText); break;
                     case "widgets": if (h || widgets != null) Theme.Fill(g, widgets != null ? Theme.BarActive : Theme.BarHover, r, rad); PaintWidget(g, r); break;
                     case "address": if (h) Theme.Fill(g, Theme.BarHover, r, rad); Ico.DrawGlyph(g, "search", r, 18, Theme.BarText); break;
@@ -316,7 +316,7 @@ namespace XPerienceME
         void Rested()
         {
             if (hot == null || Quiet) return; if (sheet == null) { sheet = new PeekSheet(); strip = new PeekStrip(this, sheet); }
-            if (hot.Kind == "task" && Settings.WindowPreviews) strip.Open((List<TaskWin>)hot.Data, RectangleToScreen(hot.R)); else if (hot.Kind == "desktop" && Settings.PeekWindows && tasks.Exists(delegate(TaskWin t) { return !Native.IsIconic(t.H); })) { peeking = true; tip.SetToolTip(this, ""); sheet.Reveal(Desktop, Home, IntPtr.Zero, IntPtr.Zero); }
+            if (hot.Kind == "task" && Settings.WindowPreviews) strip.Open((List<TaskWin>)hot.Data, RectangleToScreen(hot.R)); else if (hot.Kind == "desktop" && Settings.PeekWindows && tasks.Exists(delegate(TaskWin t) { return !Native.IsIconic(t.H); })) { peeking = true; tip.Say("", Rectangle.Empty); sheet.Reveal(Desktop, Home, IntPtr.Zero, IntPtr.Zero); }
         }
         void EndPeek(bool now) { rest.Stop(); if (sheet == null) return; if (now) { strip.Dismiss(); sheet.Gone(); } else if (peeking) sheet.Cease(); peeking = false; }
         /// <summary>Redraws the logon and boot screens in the new colours, in a process of its own and only once the changes have settled.</summary>
@@ -327,12 +327,12 @@ namespace XPerienceME
         }
 
         // ---- mouse ----
-        void Hot(Point p) { Zone z = zones.Find(delegate(Zone x) { return x.R.Contains(p); }); if (z == hot) return; hot = z; hover.Stop(); EndPeek(false); if (z != null && (z.Kind == "task" || z.Kind == "desktop")) rest.Start(); if (z != null && z.Kind == "task" && MouseButtons == MouseButtons.Left && down == null) hover.Start(); tip.SetToolTip(this, z == null || z.Kind == "task" && Settings.WindowPreviews ? "" : z.Tip); Invalidate(); }
+        void Hot(Point p) { Zone z = zones.Find(delegate(Zone x) { return x.R.Contains(p); }); if (z == hot) return; hot = z; hover.Stop(); EndPeek(false); if (z != null && (z.Kind == "task" || z.Kind == "desktop")) rest.Start(); if (z != null && z.Kind == "task" && MouseButtons == MouseButtons.Left && down == null) hover.Start(); if (z == null || z.Kind == "task" && Settings.WindowPreviews || Quiet) tip.Say("", Rectangle.Empty); else tip.Say(z.Tip.Length == 0 && z.Data is TrayIcon ? ((TrayIcon)z.Data).Key.Split(':')[0] : z.Tip, RectangleToScreen(z.R)); Invalidate(); }
         protected override void OnMouseMove(MouseEventArgs e) { Hot(e.Location); if (hot != null && hot.Kind == "tray") Tray.Mouse((TrayIcon)hot.Data, 0x200); base.OnMouseMove(e); }
         protected override void OnMouseLeave(EventArgs e) { Hot(new Point(-1, -1)); base.OnMouseLeave(e); }
         static int Code(MouseButtons b, int dn) { return b == MouseButtons.Left ? 0x201 + dn : b == MouseButtons.Right ? 0x204 + dn : 0x207 + dn; }
         protected override void OnMouseDown(MouseEventArgs e)
-        {
+        { tip.Say("", Rectangle.Empty);
             EndPeek(true); Hot(e.Location); rest.Stop(); down = hot; Invalidate(); if (hot == null) return;
             if (hot.Kind == "tray") { if (e.Clicks < 2) Tray.Mouse((TrayIcon)hot.Data, Code(e.Button, 0)); else Tray.Mouse((TrayIcon)hot.Data, Code(e.Button, 2)); } else if (hot.Kind == "start" && e.Button == MouseButtons.Left) ToggleStart();
         }
@@ -404,7 +404,7 @@ namespace XPerienceME
             foreach (string o in own) { string d = o; if (!Util.Same(d, Places.DesktopDir)) Ui.Check(s.DropDownItems, d.Replace("&", "&&"), true, delegate { SetBar(d, false); }); } Ui.Item(s.DropDownItems, "New toolbar...", "newfolder", AddBar);
             ToolStripMenuItem p = Ui.Item(t, "Position", "desktop", null); p.DropDown.Renderer = m.Renderer; foreach (string ed in new string[] { "Bottom", "Top", "Left", "Right" }) { string v = ed; Ui.Check(p.DropDownItems, ed, Util.Same(Settings.TaskbarEdge, ed), delegate { Settings.TaskbarEdge = v; Settings.Save(); }); }
             Ui.Sep(t); Ui.Item(t, "Cascade windows", null, delegate { Native.CascadeWindows(IntPtr.Zero, 2, IntPtr.Zero, 0, IntPtr.Zero); }); Ui.Item(t, "Tile side by side", null, delegate { Native.TileWindows(IntPtr.Zero, 0, IntPtr.Zero, 0, IntPtr.Zero); }); Ui.Item(t, "Tile stacked", null, delegate { Native.TileWindows(IntPtr.Zero, 1, IntPtr.Zero, 0, IntPtr.Zero); }); Ui.Item(t, "Show the desktop", "desktop", ToggleDesktop);
-            Ui.Sep(t); Ui.Item(t, "Task Manager", "details", delegate { Shell.Start(null, "taskmgr.exe", "", null, null); }); Ui.Item(t, "Restart shell", "refresh", delegate { Program.Leave(Program.ExitRestart); }); Ui.Sep(t); Ui.Item(t, "Taskbar settings", "taskbar", delegate { Shell.Tool("/control taskbar"); }); Popup(m, at);
+            Ui.Sep(t); Ui.Item(t, "Task Manager", "details", delegate { Shell.Tool("/taskmgr"); }); Ui.Item(t, "Restart shell", "refresh", delegate { Program.Leave(Program.ExitRestart); }); Ui.Sep(t); Ui.Item(t, "Taskbar settings", "taskbar", delegate { Shell.Tool("/control taskbar"); }); Popup(m, at);
         }
 
         // ---- start ----
