@@ -18,8 +18,9 @@ namespace XPerienceME
     internal static class Skin
     {
         const string Own = @"Software\XPerienceME\Skin", ColorKey = @"Control Panel\Colors"; const int MetricsSize = 500, CaptionH = 30;
-        static readonly string[] names = { "ActiveTitle", "InactiveTitle", "TitleText", "InactiveTitleText", "GradientActiveTitle", "GradientInactiveTitle", "ActiveBorder", "InactiveBorder", "Hilight", "HilightText", "HotTrackingColor", "Menu", "MenuBar", "MenuHilight", "ButtonFace", "ButtonShadow", "ButtonLight", "InfoWindow", "InfoText", "Scrollbar", "AppWorkspace" };
-        static readonly int[] ids = { 2, 3, 9, 19, 27, 28, 10, 11, 13, 14, 26, 4, 30, 29, 15, 16, 22, 24, 23, 0, 12 };
+        static readonly string[] names = { "ActiveTitle", "InactiveTitle", "TitleText", "InactiveTitleText", "GradientActiveTitle", "GradientInactiveTitle", "ActiveBorder", "InactiveBorder", "Hilight", "HilightText", "HotTrackingColor", "Menu", "MenuBar", "MenuHilight", "ButtonFace", "ButtonShadow", "ButtonLight", "InfoWindow", "InfoText", "Scrollbar", "AppWorkspace", "Window", "WindowText", "WindowFrame", "MenuText", "ButtonText", "GrayText", "ButtonHilight", "ButtonDkShadow" };
+        static readonly string[] styled = { "ActiveCaption", "InactiveCaption", "CaptionText", "InactiveCaptionText", "GradientActiveCaption", "GradientInactiveCaption", "ActiveBorder", "InactiveBorder", "Highlight", "HighlightText", "HotTracking", "Menu", "MenuBar", "MenuHilight", "Btnface", "BtnShadow", "Light3d", "InfoBk", "InfoText", "Scrollbar", "AppWorkspace", "Window", "WindowText", "WindowFrame", "MenuText", "BtnText", "GrayText", "BtnHighlight", "DkShadow3d" }; // the same colours by the names a visual style uses
+        static readonly int[] ids = { 2, 3, 9, 19, 27, 28, 10, 11, 13, 14, 26, 4, 30, 29, 15, 16, 22, 24, 23, 0, 12, 5, 8, 6, 7, 18, 17, 20, 21 };
         [DllImport("user32")] static extern bool SetSysColors(int n, int[] id, int[] c);
         [DllImport("user32")] static extern int GetSysColor(int i);
         [DllImport("user32", EntryPoint = "SystemParametersInfoW")] static extern bool SpiBytes(uint a, uint p, [In, Out] byte[] b, uint f);
@@ -32,8 +33,9 @@ namespace XPerienceME
             byte[] m = Metrics(); bool fresh = !On;
             using (RegistryKey own = Registry.CurrentUser.CreateSubKey(Own)) using (RegistryKey reg = Registry.CurrentUser.CreateSubKey(ColorKey))
             {
-                if (fresh) { foreach (int i in ids) own.SetValue("Color" + i, GetSysColor(i)); own.SetValue("Metrics", m, RegistryValueKind.Binary); own.SetValue("Animate", Animation); }
-                int[] v = new int[ids.Length]; bool change = false; for (int i = 0; i < v.Length; i++) { v[i] = ColorTranslator.ToWin32(c[i]); change |= GetSysColor(ids[i]) != v[i]; reg.SetValue(names[i], c[i].R + " " + c[i].G + " " + c[i].B); }
+                foreach (int i in ids) if (own.GetValue("Color" + i) == null) own.SetValue("Color" + i, GetSysColor(i)); if (fresh) { own.SetValue("Metrics", m, RegistryValueKind.Binary); own.SetValue("Animate", Animation); }
+                bool style = false; try { style = Style.Sync(); } catch (IOException e) { Log.Error("Style", e); } catch (UnauthorizedAccessException e) { Log.Error("Style", e); } // after the user's own values are safe, because a style changes them too
+                int[] v = new int[ids.Length]; bool change = false; for (int i = 0; i < v.Length; i++) { Color x = style ? Style.SysColor(styled[i]) : i < c.Length ? c[i] : ColorTranslator.FromWin32((int)own.GetValue("Color" + ids[i])); v[i] = ColorTranslator.ToWin32(x); change |= GetSysColor(ids[i]) != v[i]; reg.SetValue(names[i], x.R + " " + x.G + " " + x.B); }
                 if (change) SetSysColors(v.Length, ids, v);
                 byte[] n = (byte[])((byte[])own.GetValue("Metrics", m)).Clone(); Put(n, 20, CaptionH); if (Settings.FontName.Length > 0 && Theme.HasFont(Settings.FontName)) foreach (int at in new int[] { 24, 124, 224, 316, 408 }) Face(n, at + 28, Settings.FontName); SetMetrics(n);
                 if (Animation != 0) Animation = 0; // the zoom animation draws the old title bar
@@ -41,7 +43,7 @@ namespace XPerienceME
         }
         public static void Restore()
         {
-            if (!On) return;
+            Style.Restore(); if (!On) return;
             using (RegistryKey own = Registry.CurrentUser.OpenSubKey(Own)) using (RegistryKey reg = Registry.CurrentUser.CreateSubKey(ColorKey))
             {
                 List<int> id = new List<int>(), v = new List<int>(); for (int i = 0; i < ids.Length; i++) { object o = own.GetValue("Color" + ids[i]); if (o == null) continue; Color c = ColorTranslator.FromWin32((int)o); id.Add(ids[i]); v.Add((int)o); reg.SetValue(names[i], c.R + " " + c.G + " " + c.B); }

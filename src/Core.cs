@@ -53,6 +53,8 @@ namespace XPerienceME
         public static int OldWallpaperStyle = 2;
         // Other programs
         public static bool MatchWindows = true;
+        public static bool WindowsStyle = true; // only takes effect once uxtheme.dll accepts it, see SysFiles
+        public static bool DarkPrograms = true;
         public static bool SnapWindows = true;
         public static bool WindowPreviews = true;
         public static bool PeekWindows = true;

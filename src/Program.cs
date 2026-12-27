@@ -33,6 +33,7 @@ namespace XPerienceME
                 case "/install": return Setup.Run(delegate { Setup.Install(true); }); case "/uninstall": case "/setup": Application.Run(new SetupForm()); return 0; case "/disable": return Setup.Run(Setup.Disable);
                 case "/explore": Application.Run(new ExplorerWindow(arg.Length > 0 ? arg : Settings.ExplorerHome, null)); return 0; case "/search": Application.Run(new ExplorerWindow(Places.Computer, arg)); return 0;
                 case "/screens": return arg == "on" ? Setup.Run(delegate { Screens.EnableLogon(); Screens.EnableBoot(); }) : arg == "logon" ? Setup.Run(Screens.EnableLogon) : arg == "refresh" ? Setup.Run(Screens.Refresh) : arg == "off" ? Setup.Run(Screens.Remove) : Screens.Build(arg, a[2]); case "/run": Application.Run(new RunDialog()); return 0; case "/weather": Application.Run(new PlaceDialog()); return 0; case "/autoplay": Application.Run(new AutoPlayDialog(arg)); return 0; case "/forecast": Application.Run(new ForecastWindow()); return 0; case "/article": Application.Run(new ReaderWindow(arg)); return 0; case "/burn": return Burner.Burn(); case "/control": Application.Run(new ControlPanel(arg)); return 0; case "/power": Application.Run(new PowerDialog(arg == "logoff")); return 0; case "/shots": return Shots.Run(arg); case "/shot": return Shots.One(arg, a.Length > 2 ? a[2] : "shot.png");
+                case "/style": return arg == "on" || arg == "off" ? Setup.Run(delegate { Setup.Match(arg == "on"); }) : 2;
             }
             Application.Run(new ExplorerWindow(a[0], null)); return 0;
         }
@@ -101,7 +102,7 @@ namespace XPerienceME
 
     /// <summary>
     /// Installs per user through the "custom user interface" policy value. The machine-wide Winlogon shell stays
-    /// explorer.exe and no system file is touched, so other accounts are unaffected and removal is one registry value.
+    /// explorer.exe, so other accounts are unaffected and removal is one registry value.
     /// </summary>
     internal static class Setup
     {
@@ -119,7 +120,9 @@ namespace XPerienceME
             string ngen = Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "ngen.exe"); if (File.Exists(ngen)) { ProcessStartInfo i = new ProcessStartInfo(ngen, "install \"" + ExePath + "\" /nologo"); i.CreateNoWindow = true; i.UseShellExecute = false; using (Process p = Process.Start(i)) p.WaitForExit(120000); } if (enable) Enable(); // precompiled code roughly halves start time
         }
         public static void Enable() { RequireXp(); if (!File.Exists(ExePath)) throw new IOException("Install XPerienceME first."); using (RegistryKey k = Registry.CurrentUser.CreateSubKey(PolicyKey)) k.SetValue("Shell", ExePath); SetFileManager(true); string w = Path.GetFileName(Wallpaper.Current); if (w.Length == 0 || Util.Same(w, "Bliss.bmp")) Glass.UsePaper(); /* only ever replaces the stock wallpaper */ }
-        public static void Disable() { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(PolicyKey, true)) if (k != null && IsShell) k.DeleteValue("Shell", false); SetFileManager(false); Skin.Restore(); Glass.RestorePaper(); try { Screens.Remove(); } catch (UnauthorizedAccessException) { Log.Write("Logon and boot screens need an administrator to change back"); } catch (System.Security.SecurityException) { Log.Write("Logon and boot screens need an administrator to change back"); } }
+        public static void Disable() { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(PolicyKey, true)) if (k != null && IsShell) k.DeleteValue("Shell", false); SetFileManager(false); Skin.Restore(); Glass.RestorePaper(); foreach (MethodInvoker m in new MethodInvoker[] { SysIcons.Restore, Screens.Remove, SysFiles.Restore }) try { m(); } catch (UnauthorizedAccessException) { Log.Write(m.Method.DeclaringType.Name + " needs an administrator to change back"); } catch (System.Security.SecurityException) { Log.Write(m.Method.DeclaringType.Name + " needs an administrator to change back"); } }
+        /// <summary>The parts of other programs that need an administrator: buttons and scroll bars (after a restart) and icons.</summary>
+        public static void Match(bool on) { if (on) { SysFiles.Enable(); SysIcons.Enable(); } else { SysIcons.Restore(); SysFiles.Restore(); } }
         /// <summary>
         /// Uninstall asks Windows to delete the files at the next restart. Installing again before that restart has to take
         /// the request back, or the restart would delete the new files. Only our own entries are touched.
@@ -137,8 +140,10 @@ namespace XPerienceME
         {
             Disable(); Screens.Forget(); foreach (string x in Screens.KernelFiles) if (File.Exists(x)) MoveFileEx(x, null, 4); try { string g = Path.Combine(Places.CommonPrograms, "XPerienceME"); if (Directory.Exists(g)) Directory.Delete(g, true); Registry.LocalMachine.DeleteSubKeyTree(UninstKey); } catch (ArgumentException) { } // already removed
             // Program files are in use until the next restart; ask Windows to remove them then.
-            foreach (string f in new string[] { "XPerienceME.exe.old", "XPerienceME.exe", "README.md", "README.md.old", "LICENSE", "LICENSE.old", Screens.Files[0], Screens.Files[1], "" }) { string p = f.Length == 0 ? Dir : Path.Combine(Dir, f); if (File.Exists(p) || Directory.Exists(p)) MoveFileEx(p, null, 4); }
+            foreach (string f in new string[] { "XPerienceME.exe.old", "XPerienceME.exe", "README.md", "README.md.old", "LICENSE", "LICENSE.old", Screens.Files[0], Screens.Files[1] }) MoveLater(f); string icons = Path.Combine(Dir, "Icons"); if (Directory.Exists(icons)) { foreach (string f in Directory.GetFiles(icons)) MoveFileEx(f, null, 4); MoveFileEx(icons, null, 4); }
+            if (SysFiles.Waiting != -1) { MoveLater(@"Backup\uxtheme.dll"); MoveLater("Backup"); } MoveLater(""); // the backup stays until Windows has really put the original back
         }
+        static void MoveLater(string f) { string p = f.Length == 0 ? Dir : Path.Combine(Dir, f); if (File.Exists(p) || Directory.Exists(p)) MoveFileEx(p, null, 4); }
         [System.Runtime.InteropServices.DllImport("kernel32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern bool MoveFileEx(string a, string b, int f);
 
         // Folder double-clicks in other programs: a per-user verb on Directory and Drive, removed again on uninstall.
@@ -158,11 +163,12 @@ namespace XPerienceME
     {
         public SetupForm()
         {
-            Text = "XPerienceME Setup"; SetIcon("logo"); Resizable = false; ClientSize = new Size(520, 330); bool on = Setup.IsShell, there = File.Exists(Setup.ExePath), update = on && !Setup.InstalledHere; GlassPicture p = new GlassPicture(); p.Image = Ico.Get("logo", 72); p.SetBounds(26, 60, 72, 72); Controls.Add(p); TextLabel h = new TextLabel("XPerienceME"); h.Heading = true; h.SetBounds(116, 58, 380, 34); Controls.Add(h);
+            Text = "XPerienceME Setup"; SetIcon("logo"); Resizable = false; ClientSize = new Size(520, 362); bool on = Setup.IsShell, there = File.Exists(Setup.ExePath), update = on && !Setup.InstalledHere; GlassPicture p = new GlassPicture(); p.Image = Ico.Get("logo", 72); p.SetBounds(26, 60, 72, 72); Controls.Add(p); TextLabel h = new TextLabel("XPerienceME"); h.Heading = true; h.SetBounds(116, 58, 380, 34); Controls.Add(h);
             TextLabel t = new TextLabel(update ? "XPerienceME is already your shell. Update replaces it with this copy and keeps your settings." : on ? "XPerienceME is your shell. You can switch back to Windows Explorer, or remove XPerienceME completely." : "Replaces the taskbar, Start menu, desktop, file explorer, Run and Control Panel for your account. Windows Explorer stays installed."); t.SetBounds(116, 94, 380, 66); Controls.Add(t);
-            TextLabel s = new TextLabel("If something goes wrong, hold Shift while logging on to start Windows Explorer instead."); s.Muted = true; s.SetBounds(116, 160, 380, 40); Controls.Add(s); int y = 270; FlatButton close = new FlatButton("Close", null, delegate { Close(); }); close.SetBounds(410, y, 84, 32); Controls.Add(close); CancelButton = close;
+            TextLabel s = new TextLabel("If something goes wrong, hold Shift while logging on to start Windows Explorer instead."); s.Muted = true; s.SetBounds(116, 160, 380, 40); Controls.Add(s); int y = 302; FlatButton close = new FlatButton("Close", null, delegate { Close(); }); close.SetBounds(410, y, 84, 32); Controls.Add(close); CancelButton = close;
             Toggle look = new Toggle(!update || Screens.LogonOn || Screens.BootOn || !Screens.Offered); if (!on || update) { look.Location = new Point(116, 216); Controls.Add(look); TextLabel lk = new TextLabel("Modern logon and boot screens, for all accounts"); lk.SetBounds(170, 216, 330, 22); Controls.Add(lk); }
-            FlatButton go = new FlatButton(update ? "Update" : on ? "Switch back" : there ? "Install again" : "Install", null, delegate { Do(on && !update ? new MethodInvoker(Setup.Disable) : delegate { Setup.Install(true); Look(look.Checked); }, update ? "The new version starts at the next logon." : on ? "Windows Explorer will be your shell at the next logon." : "XPerienceME will be your shell at the next logon."); }); go.Primary = true; go.SetBounds(284, y, 118, 32); Controls.Add(go); if (there) { FlatButton rm = new FlatButton("Remove completely", "delete", delegate { if (Msg.Confirm(this, "Remove XPerienceME", "Remove XPerienceME and go back to Windows Explorer? Your settings folder is kept.", "Remove", true)) Do(Setup.Uninstall, "XPerienceME will be gone after you restart Windows."); }); rm.Location = new Point(26, y); Controls.Add(rm); } AcceptButton = go;
+            Toggle match = new Toggle(SysFiles.Patched && SysFiles.Waiting != -1 || SysFiles.Waiting == 1); if (!on || update) { match.Location = new Point(116, 246); Controls.Add(match); TextLabel mt = new TextLabel("Matching buttons, scroll bars and icons in other programs. Changes one Windows file, after backing it up"); mt.SetBounds(170, 246, 330, 40); Controls.Add(mt); }
+            FlatButton go = new FlatButton(update ? "Update" : on ? "Switch back" : there ? "Install again" : "Install", null, delegate { Do(on && !update ? new MethodInvoker(Setup.Disable) : delegate { Setup.Install(true); Look(look.Checked); Setup.Match(match.Checked); }, update ? "The new version starts at the next logon." : on ? "Windows Explorer will be your shell at the next logon." : "XPerienceME will be your shell at the next logon."); }); go.Primary = true; go.SetBounds(284, y, 118, 32); Controls.Add(go); if (there) { FlatButton rm = new FlatButton("Remove completely", "delete", delegate { if (Msg.Confirm(this, "Remove XPerienceME", "Remove XPerienceME and go back to Windows Explorer? Your settings folder is kept.", "Remove", true)) Do(Setup.Uninstall, "XPerienceME will be gone after you restart Windows."); }); rm.Location = new Point(26, y); Controls.Add(rm); } AcceptButton = go;
         }
         static void Look(bool on)
         {
@@ -171,7 +177,7 @@ namespace XPerienceME
         }
         void Do(MethodInvoker m, string done)
         {
-            string err = null; Cursor = Cursors.WaitCursor; try { m(); } catch (UnauthorizedAccessException) { err = "Setup needs an administrator account."; } catch (System.Security.SecurityException) { err = "Setup needs an administrator account."; } catch (IOException e) { err = e.Message; } Cursor = Cursors.Default; if (err != null) { Msg.Show(this, "XPerienceME Setup", err, "error"); return; } if (Msg.Confirm(this, "Done", done + " Log off now?", "Log off", false)) Power.LogOff(); Close();
+            string err = null; Cursor = Cursors.WaitCursor; try { m(); } catch (UnauthorizedAccessException) { err = "Setup needs an administrator account."; } catch (System.Security.SecurityException) { err = "Setup needs an administrator account."; } catch (IOException e) { err = e.Message; } Cursor = Cursors.Default; if (err != null) { Msg.Show(this, "XPerienceME Setup", err, "error"); return; } bool boot = SysFiles.Waiting != 0; if (Msg.Confirm(this, "Done", boot ? done.Replace("at the next logon", "after you restart Windows") + " Restart now?" : done + " Log off now?", boot ? "Restart" : "Log off", false)) { if (boot) Power.Restart(); else Power.LogOff(); } Close();
         }
     }
 }

@@ -10,7 +10,7 @@
   <img alt="Windows XP SP3" src="https://img.shields.io/badge/Windows%20XP-SP3-1D4FB4">
   <img alt=".NET Framework 2.0" src="https://img.shields.io/badge/.NET%20Framework-2.0-6F42C1">
   <img alt="C# 3" src="https://img.shields.io/badge/C%23-3.0-3F9B3A">
-  <img alt="System files patched: none" src="https://img.shields.io/badge/system%20files%20patched-none-2C8BC4">
+  <img alt="System files changed: none unless you choose to" src="https://img.shields.io/badge/system%20files%20changed-only%20if%20you%20choose-2C8BC4">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-E8772E">
 </p>
 
@@ -57,6 +57,12 @@ The logo, boot screen, logon screen and XPerienceME wallpaper recolour themselve
 
 <p align="center"><img src="docs/themes.png" alt="Boot screens in four themes: Daylight, Ember, Forest and a custom hex colour"></p>
 
+### 🧱 Other programs match too
+
+Turn on one option and buttons, scroll bars, tabs, lists and folder icons follow your theme everywhere, dark mode included.
+
+<p align="center"><img src="docs/style.png" width="80%" alt="XP's own sound settings and Open window in a dark theme"></p>
+
 ### And the rest
 
 | | |
@@ -68,7 +74,7 @@ The logo, boot screen, logon screen and XPerienceME wallpaper recolour themselve
 | 📁 **File explorer** | A path you can click through, icons, tiles, list, details and thumbnails, task pane, folder tree and search |
 | 💿 **CD writing** | Copy files to a CD drive that can write, then burn them with XP's own wizard. Not tested with a real CD writer yet |
 | ⚙️ **Control Panel** | Rebuilt pages for common settings, plus every original control panel |
-| 🖼️ **Other programs** | Matching title bars, borders and colours |
+| 🖼️ **Other programs** | Matching title bars and colours, and, if you turn it on, buttons, scroll bars, tabs, lists and folder icons in every program, dark mode included |
 | 🧩 **Icon packs** | Export the built-in icons, edit the PNGs, use your own |
 
 ## 📥 Install
@@ -87,6 +93,7 @@ To update, run the new `install.cmd` and choose **Update**. To remove it, use Ad
 - Three crashes within a minute start Windows Explorer automatically.
 - Press **Ctrl+Alt+Del**, choose File > New Task and run `C:\WINDOWS\XPerienceME\XPerienceME.exe /disable`.
 - If Windows doesn't start, choose the original entry in the boot menu.
+- `C:\WINDOWS\XPerienceME\XPerienceME.exe /style off` puts the original `uxtheme.dll` and icons back at the next restart. The original is also kept in `C:\WINDOWS\XPerienceME\Backup`.
 - `C:\WINDOWS\XPerienceME\XPerienceME.exe /screens off` puts both original screens back.
 - The log is in `%APPDATA%\XPerienceME\log.txt`. Please attach it to [bug reports](https://github.com/windowsxpchan/XPerienceME/issues), after checking it for anything private.
 
@@ -106,7 +113,7 @@ Every setting is in **Control Panel**, and in `%APPDATA%\XPerienceME\settings.in
 
 ## 🔍 How it works
 
-No Windows system file is modified, and there is no `uxtheme` patch.
+By default no Windows system file is changed. One option changes a single file, `uxtheme.dll`, and only if you turn it on.
 
 <details>
 <summary><b>The shell</b></summary>
@@ -118,6 +125,21 @@ Setup changes the shell for your account only, and Windows Explorer stays instal
 <summary><b>Matching other programs</b></summary>
 
 XPerienceME draws its own title bars over those of other programs and changes only settings Windows offers itself: system colours, title bar size and fonts. Your original values are saved first and put back when you turn this off or remove XPerienceME. You can list programs to leave alone in Control Panel > Personalise. Programs that draw their own title bars are left as they are.
+
+</details>
+<details>
+<summary><b>Matching buttons and scroll bars (changes <code>uxtheme.dll</code>)</b></summary>
+
+Turn it on in Setup, or in **Control Panel > Personalise > Other programs**, then restart.
+
+- **The style:** XPerienceME copies the Luna style on your own PC, then redraws and recolours the copy to match your theme. It is rebuilt when you change the theme. No Microsoft files are included in the download.
+- **The change:** Windows XP only loads styles signed by Microsoft. XPerienceME changes a few bytes of `uxtheme.dll` so that it skips that check, and so that labels in tabbed dialogs use the system's text colour. This lets any unsigned style load, not only this one.
+- **The backup:** the original is copied to `C:\WINDOWS\XPerienceME\Backup` and compared before anything is changed. Windows swaps the file itself while it restarts. A version of the file XPerienceME doesn't recognise is left alone.
+- **Going back:** turning the option off, or removing XPerienceME, puts the original file back at the next restart, along with your own style, colours and icons. Removing XPerienceME leaves the backup folder behind as a precaution.
+
+While dark mode is on, Internet Explorer is set to keep web pages white, because many pages assume a white background. Some programs use fixed colours and can be hard to read in dark mode. For those, turn off **Dark buttons and windows too**.
+
+Running `sfc /scannow` or installing a Windows update can put the original file back. XP's own look then returns, and you can turn the option on again.
 
 </details>
 <details>
@@ -147,7 +169,7 @@ The classic logon box (used on domains) and the Turn Off dialog on the logon scr
 
 - Active Desktop
 - Running `autorun.inf`, which is left out on purpose: programs on discs and drives never start by themselves
-- Controls inside other programs, which keep XP's own look and stay light in dark mode
+- Scroll bars in Command Prompt windows, which XP draws without styles
 
 ## 🔧 Build it yourself
 

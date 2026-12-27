@@ -160,7 +160,7 @@ namespace XPerienceME
         static byte[] Tile(int fill, int line) { return Straight(40, 40, delegate(Graphics g) { using (GraphicsPath p = Theme.Round(new RectangleF(.5f, .5f, 38, 38), 7)) using (SolidBrush b = new SolidBrush(Light ? Color.FromArgb(Math.Min(255, 90 + fill * 2), 255, 255, 255) : Color.FromArgb(fill, 255, 255, 255))) using (Pen n = new Pen(Color.FromArgb(line, Light ? Theme.Accent : Color.White))) { g.FillPath(b, p); g.DrawPath(n, p); } }); }
         static byte[] Frame(Color c) { return Straight(58, 58, delegate(Graphics g) { using (GraphicsPath p = Theme.Round(new RectangleF(2, 2, 54, 54), 5)) using (Pen n = new Pen(c, 2)) g.DrawPath(n, p); }); }
         /// <summary>A bottom-up DIB without the file header, the form bitmap resources use.</summary>
-        static byte[] Dib(Bitmap b, bool alpha, PixelFormat kind)
+        internal static byte[] Dib(Bitmap b, bool alpha, PixelFormat kind)
         {
             int bpp = alpha ? 32 : 24, stride = (b.Width * bpp + 31) / 32 * 4; byte[] o = new byte[40 + stride * b.Height]; Put(o, 0, 40); Put(o, 4, b.Width); Put(o, 8, b.Height); o[12] = 1; o[14] = (byte)bpp; Put(o, 20, stride * b.Height);
             BitmapData d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, kind);

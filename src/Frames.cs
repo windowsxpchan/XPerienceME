@@ -56,7 +56,7 @@ namespace XPerienceME
         static Native.POINT Pt(int x, int y) { Native.POINT p = new Native.POINT(); p.X = x; p.Y = y; return p; }
 
         readonly Dictionary<IntPtr, Frame> frames = new Dictionary<IntPtr, Frame>(); readonly Dictionary<string, List<Btn>> hits = new Dictionary<string, List<Btn>>(); readonly Dictionary<IntPtr, bool> refused = new Dictionary<IntPtr, bool>();
-        readonly List<IntPtr> hooks = new List<IntPtr>(); readonly EventProc proc; readonly System.Windows.Forms.Timer pointer = new System.Windows.Forms.Timer(), sweep = new System.Windows.Forms.Timer(); readonly Process parent; IntPtr front, hotWnd; int hotBtn; Point last; bool queued; const int WM_SYNC = 0x8001;
+        readonly List<IntPtr> hooks = new List<IntPtr>(); readonly EventProc proc; readonly System.Windows.Forms.Timer pointer = new System.Windows.Forms.Timer(), sweep = new System.Windows.Forms.Timer(), settle = new System.Windows.Forms.Timer(); readonly Process parent; IntPtr front, hotWnd; int hotBtn; Point last; bool queued; const int WM_SYNC = 0x8001;
 
         public static int Run(string pid)
         {
@@ -74,6 +74,7 @@ namespace XPerienceME
         {
             parent = owner; CreateParams c = new CreateParams(); c.Caption = "XPerienceME frames"; c.ExStyle = Native.WS_EX_TOOLWINDOW; c.Style = unchecked((int)0x80000000); CreateHandle(c); proc = OnEvent; front = Native.GetForegroundWindow();
             foreach (uint[] r in new uint[][] { new uint[] { 3, 3 }, new uint[] { 0xA, 0xB }, new uint[] { 0x16, 0x17 }, new uint[] { 0x8001, 0x8004 }, new uint[] { 0x800B, 0x800C } }) hooks.Add(SetWinEventHook(r[0], r[1], IntPtr.Zero, proc, 0, 0, 2));
+            settle.Interval = 800; settle.Tick += delegate { settle.Stop(); Dress(); }; // building a style takes a moment, so wait until a slider stops moving
             pointer.Interval = 40; pointer.Tick += delegate { Pointer(); }; pointer.Start(); sweep.Interval = 1500; sweep.Tick += delegate { if (parent != null && parent.HasExited) { Application.ExitThread(); return; } Sync(); }; sweep.Start(); Sync();
         }
         void Stop() { foreach (IntPtr h in hooks) UnhookWinEvent(h); foreach (Frame f in frames.Values) f.Dispose(); }
@@ -83,7 +84,7 @@ namespace XPerienceME
         }
         void Reload()
         {
-            Settings.Load(); Theme.Apply(); Dress(); if (!Setup.IsShell || !Settings.MatchWindows && !Settings.SnapWindows) { Application.ExitThread(); return; } hits.Clear(); refused.Clear(); foreach (Frame f in frames.Values) f.Key = ""; Later();
+            Settings.Load(); Theme.Apply(); if (!Setup.IsShell || !Settings.MatchWindows && !Settings.SnapWindows) { Dress(); Application.ExitThread(); return; } if (Style.Wanted) { settle.Stop(); settle.Start(); } else Dress(); hits.Clear(); refused.Clear(); foreach (Frame f in frames.Values) f.Key = ""; Later();
         }
         void Later() { if (queued) return; queued = true; Native.PostMessage(Handle, WM_SYNC, IntPtr.Zero, IntPtr.Zero); }
 
