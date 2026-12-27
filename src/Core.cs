@@ -129,6 +129,10 @@ namespace XPerienceME
         public static bool SnapToGrid = true;
         public static bool ShowNotes = true;
         public static string NoteStyle = "";
+        public static int LockEvents = 0;
+        public static int SaverStyle = 0;
+        public static bool SaverClock = true;
+        public static bool SaverDate = true;
         public static bool ShowFences = true;
         public static bool FencePeek = true;
         public static bool FenceQuickHide = true;

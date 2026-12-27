@@ -71,7 +71,7 @@ namespace XPerienceME
     /// <summary>Runs in the shell and puts a pop-up on the desktop when something in the calendar is due.</summary>
     internal static class Reminders
     {
-        class Late { public string Id; public DateTime At, Due; }
+        class Late { public string Id; public DateTime At, Due; public bool Shown; }
         static DateTime seen, looked; static bool loaded; static readonly List<Late> snoozed = new List<Late>(); static string File_ { get { return Path.Combine(Settings.Dir, "calendar-seen.txt"); } } const string F = "yyyy-MM-dd HH:mm:ss";
         static DateTime Time(string s) { DateTime t; return DateTime.TryParseExact(s, F, CultureInfo.InvariantCulture, DateTimeStyles.None, out t) ? t : DateTime.MinValue; }
         static string Time(DateTime t) { return t.ToString(F, CultureInfo.InvariantCulture); }
@@ -85,11 +85,14 @@ namespace XPerienceME
             foreach (CalEvent e in all)
             {
                 if (e.Remind < 0) continue; int lead = e.AllDay ? -540 : 0; // all day entries pop up at nine
-                foreach (DateTime t in e.Between(seen.AddDays(-1), now.AddMinutes(e.Remind + 1))) { DateTime s = t.AddMinutes(-lead), early = s.AddMinutes(-e.Remind); if (s > seen && s <= now) { ReminderPopup.Show(e, t, true); save = true; } else if (e.Remind > 0 && early > seen && early <= now) { ReminderPopup.Show(e, t, false); save = true; } }
+                foreach (DateTime t in e.Between(seen.AddDays(-1), now.AddMinutes(e.Remind + 1))) { DateTime s = t.AddMinutes(-lead), early = s.AddMinutes(-e.Remind); if (s > seen && s <= now) { Pop(e, t, true); save = true; } else if (e.Remind > 0 && early > seen && early <= now) { Pop(e, t, false); save = true; } }
             }
-            foreach (Late l in snoozed.ToArray()) if (l.Due <= now) { snoozed.Remove(l); save = true; CalEvent e = all.Find(delegate(CalEvent x) { return x.Id == l.Id; }); if (e != null) ReminderPopup.Show(e, l.At, l.At <= now); } bool minute = seen.Minute != now.Minute; seen = now; if (save || minute && all.Count > 0) Save();
+            foreach (Late l in snoozed.ToArray()) if (l.Due <= now && !l.Shown) { snoozed.Remove(l); save = true; CalEvent e = all.Find(delegate(CalEvent x) { return x.Id == l.Id; }); if (e != null) Pop(e, l.At, l.At <= now); } bool minute = seen.Minute != now.Minute; seen = now; if (save || minute && all.Count > 0) Save();
         }
-        public static void Snooze(CalEvent e, DateTime at, DateTime due) { Late l = new Late(); l.Id = e.Id; l.At = at; l.Due = due; snoozed.Add(l); Save(); }
+        /// <summary>A pop-up stays on the list until it is answered, so a restart shows it again.</summary>
+        static void Pop(CalEvent e, DateTime at, bool now) { snoozed.RemoveAll(delegate(Late x) { return x.Id == e.Id && x.At == at; }); Late l = new Late(); l.Id = e.Id; l.At = at; l.Due = DateTime.Now; l.Shown = true; snoozed.Add(l); ReminderPopup.Show(e, at, now); }
+        public static void Done(CalEvent e, DateTime at) { snoozed.RemoveAll(delegate(Late x) { return x.Id == e.Id && x.At == at; }); Save(); }
+        public static void Snooze(CalEvent e, DateTime at, DateTime due) { Done(e, at); Late l = new Late(); l.Id = e.Id; l.At = at; l.Due = due; snoozed.Add(l); Save(); }
     }
 
     /// <summary>The desktop pop-up for an event. It stays until it is answered and never takes the keyboard.</summary>
@@ -104,19 +107,28 @@ namespace XPerienceME
         protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.ExStyle |= Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST; p.ClassStyle |= 0x20000; return p; } }
         public static void Show(CalEvent e, DateTime at, bool now)
         {
-            foreach (ReminderPopup o in open.ToArray()) if (o.ev.Id == e.Id && o.at == at) o.Close(); if (open.Count >= 4) open[0].Close(); ReminderPopup p = new ReminderPopup(e, at, now); p.behind = Glass.Snap(); open.Add(p); Stack(); p.Show(); Native.SetWindowPos(p.Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, 0x13); System.Media.SystemSounds.Exclamation.Play();
+            foreach (ReminderPopup o in open.ToArray()) if (o.ev.Id == e.Id && o.at == at) o.Close(); if (open.Count >= 4) open[0].Answer(); ReminderPopup p = new ReminderPopup(e, at, now); p.behind = Glass.Snap(); open.Add(p); Stack(); p.Show(); Native.SetWindowPos(p.Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, 0x13); System.Media.SystemSounds.Exclamation.Play(); Tell();
         }
+        /// <summary>While the account is locked, what is due shows on the lock screen too.</summary>
+        public static void Switched(Microsoft.Win32.SessionSwitchReason r)
+        {
+            bool on = r == Microsoft.Win32.SessionSwitchReason.SessionLock || r == Microsoft.Win32.SessionSwitchReason.ConsoleDisconnect, off = r == Microsoft.Win32.SessionSwitchReason.SessionUnlock || r == Microsoft.Win32.SessionSwitchReason.ConsoleConnect; if (!on && !off) return; bool was = LockScreen.Locked; LockScreen.Locked = on; Tell(); if (!was || !off) return; System.Windows.Forms.Timer w = new System.Windows.Forms.Timer(); w.Interval = 1500; w.Tick += delegate { w.Dispose(); if (!LockScreen.Locked) foreach (ReminderPopup p in open.ToArray()) p.Fresh(); }; w.Start(); // the desktop needs a moment to be drawn again
+        }
+        static void Tell() { List<string[]> l = new List<string[]>(); for (int i = open.Count - 1; i >= 0 && l.Count < LockScreen.Most; i--) { ReminderPopup p = open[i]; l.Add(new string[] { p.ev.Title, (p.When.Date == DateTime.Today ? "" : CalEvent.Near(p.When) + "  -  ") + p.ev.When(p.When), ColorTranslator.ToHtml(p.ev.Color) }); } LockScreen.Tell(l); }
+        /// <summary>The glass was taken from a screen that could not be seen, so it is taken again.</summary>
+        void Fresh() { Hide(); if (behind != null) behind.Dispose(); behind = Glass.Snap(); backAt = Rectangle.Empty; Show(); Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, 0x13); }
         static void Stack() { Rectangle w = Screen.PrimaryScreen.WorkingArea; int y = w.Top + 16; foreach (ReminderPopup p in open) { p.Location = new Point(w.Right - p.Width - 16, y); y += p.Height + 10; } } // top right, clear of ordinary notifications
-        protected override void OnFormClosed(FormClosedEventArgs e) { t.Dispose(); if (behind != null) behind.Dispose(); if (back != null) back.Dispose(); behind = back = null; open.Remove(this); Stack(); base.OnFormClosed(e); }
+        protected override void OnFormClosed(FormClosedEventArgs e) { t.Dispose(); if (behind != null) behind.Dispose(); if (back != null) back.Dispose(); behind = back = null; open.Remove(this); Stack(); Tell(); base.OnFormClosed(e); }
         Rectangle Btn(int i) { return new Rectangle(Width - 16 - 100 * (i + 1) - 8 * i, Height - 44, 100, 30); }
-        string Due { get { if (ev.AllDay) return CalEvent.Near(at) + ", all day"; int m = (int)Math.Ceiling((at - DateTime.Now).TotalMinutes); return (m > 0 ? m < 60 ? "In " + m + (m == 1 ? " minute" : " minutes") : m < 1440 ? "In " + (m + 30) / 60 + (m < 90 ? " hour" : " hours") : CalEvent.Near(at) : m > -2 ? "Now" : at.Date == DateTime.Today ? "Started" : CalEvent.Near(at)) + "  -  " + ev.When(at); } }
+        DateTime When { get { return at; } } string Due { get { if (ev.AllDay) return CalEvent.Near(at) + ", all day"; int m = (int)Math.Ceiling((at - DateTime.Now).TotalMinutes); return (m > 0 ? m < 60 ? "In " + m + (m == 1 ? " minute" : " minutes") : m < 1440 ? "In " + (m + 30) / 60 + (m < 90 ? " hour" : " hours") : CalEvent.Near(at) : m > -2 ? "Now" : at.Date == DateTime.Today ? "Started" : CalEvent.Near(at)) + "  -  " + ev.When(at); } }
         protected override void OnMouseMove(MouseEventArgs e) { int h = -1; for (int i = 0; i < 2; i++) if (Btn(i).Contains(e.Location)) h = i; if (h != hot) { hot = h; Invalidate(); } Cursor = e.Y < Height - 48 ? Cursors.Hand : Cursors.Default; base.OnMouseMove(e); }
         protected override void OnMouseLeave(EventArgs e) { hot = -1; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnMouseUp(MouseEventArgs e)
         {
-            base.OnMouseUp(e); if (e.Button != MouseButtons.Left) return; if (Btn(0).Contains(e.Location)) { Close(); return; }
-            if (Btn(1).Contains(e.Location)) { ContextMenuStrip m = Ui.Menu(); int[] w = { 5, 10, 30, 60, 1440 }; string[] n = { "5 minutes", "10 minutes", "30 minutes", "1 hour", "Tomorrow" }; for (int i = 0; i < w.Length; i++) { int k = w[i]; Ui.Item(m.Items, n[i], null, delegate { Reminders.Snooze(ev, at, DateTime.Now.AddMinutes(k)); Close(); }); } m.Show(this, new Point(Btn(1).X, Btn(1).Bottom + 2)); return; } if (e.Y < Height - 48) { Shell.Tool("/calendar " + CalEvent.Tag(at)); Close(); }
+            base.OnMouseUp(e); if (e.Button != MouseButtons.Left) return; if (Btn(0).Contains(e.Location)) { Answer(); return; }
+            if (Btn(1).Contains(e.Location)) { ContextMenuStrip m = Ui.Menu(); int[] w = { 5, 10, 30, 60, 1440 }; string[] n = { "5 minutes", "10 minutes", "30 minutes", "1 hour", "Tomorrow" }; for (int i = 0; i < w.Length; i++) { int k = w[i]; Ui.Item(m.Items, n[i], null, delegate { Reminders.Snooze(ev, at, DateTime.Now.AddMinutes(k)); Close(); }); } m.Show(this, new Point(Btn(1).X, Btn(1).Bottom + 2)); return; } if (e.Y < Height - 48) { Shell.Tool("/calendar " + CalEvent.Tag(at)); Answer(); }
         }
+        void Answer() { Reminders.Done(ev, at); Close(); }
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics; if (behind != null && backAt != Bounds) { if (back != null) back.Dispose(); backAt = Bounds; back = Glass.Behind(behind, Bounds, Theme.Surface, Glass.Alpha); } if (back != null) g.DrawImage(back, new Rectangle(Point.Empty, back.Size)); else g.Clear(Theme.Surface); Theme.Fill(g, ev.Color, new Rectangle(0, 0, 5, Height), 0);

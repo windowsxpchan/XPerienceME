@@ -47,12 +47,22 @@ namespace XPerienceME
             Setup.RequireXp(); Directory.CreateDirectory(Setup.Dir); string tmp = LogonExe + ".new"; BuildLogon(Path.Combine(Sys, "logonui.exe"), tmp, Util.Primary.Size); Replace(tmp, LogonExe);
             using (RegistryKey k = Registry.LocalMachine.OpenSubKey(Winlogon, true)) using (RegistryKey own = Registry.LocalMachine.CreateSubKey(Own))
             {
-                object old = k.GetValue("UIHost", "logonui.exe", RegistryValueOptions.DoNotExpandEnvironmentNames); if (!Util.Same(Convert.ToString(old), LogonExe)) own.SetValue("UIHost", old); k.SetValue("UIHost", LogonExe, RegistryValueKind.ExpandString); own.SetValue("LogonLook", LogonLook);
+                object old = k.GetValue("UIHost", "logonui.exe", RegistryValueOptions.DoNotExpandEnvironmentNames); if (!Util.Same(Convert.ToString(old), LogonExe)) own.SetValue("UIHost", old); k.SetValue("UIHost", LogonExe, RegistryValueKind.ExpandString); own.SetValue("LogonLook", LogonLook); ClearType(own, true);
+            }
+        }
+        /// <summary>The logon and lock screens run as the system, which has a font setting of its own.</summary>
+        static void ClearType(RegistryKey own, bool on)
+        {
+            using (RegistryKey k = Registry.Users.OpenSubKey(@".DEFAULT\Control Panel\Desktop", true))
+            {
+                if (k == null) return; string[] n = { "FontSmoothing", "FontSmoothingType" };
+                if (on) { if (own.GetValue("OldSmoothing") == null) own.SetValue("OldSmoothing", k.GetValue(n[0], "") + "|" + k.GetValue(n[1], "")); k.SetValue(n[0], "2"); k.SetValue(n[1], 2, RegistryValueKind.DWord); return; }
+                string[] old = Convert.ToString(own.GetValue("OldSmoothing", "")).Split('|'); if (old.Length != 2) return; if (old[0].Length > 0) k.SetValue(n[0], old[0]); else k.DeleteValue(n[0], false); int t; if (int.TryParse(old[1], out t)) k.SetValue(n[1], t, RegistryValueKind.DWord); else k.DeleteValue(n[1], false); own.DeleteValue("OldSmoothing", false);
             }
         }
         public static void DisableLogon()
         {
-            if (!LogonOn) return; using (RegistryKey k = Registry.LocalMachine.OpenSubKey(Winlogon, true)) using (RegistryKey own = Registry.LocalMachine.CreateSubKey(Own)) k.SetValue("UIHost", own.GetValue("UIHost", "logonui.exe"), RegistryValueKind.ExpandString);
+            using (RegistryKey own = Registry.LocalMachine.CreateSubKey(Own)) ClearType(own, false); if (!LogonOn) return; using (RegistryKey k = Registry.LocalMachine.OpenSubKey(Winlogon, true)) using (RegistryKey own = Registry.LocalMachine.CreateSubKey(Own)) k.SetValue("UIHost", own.GetValue("UIHost", "logonui.exe"), RegistryValueKind.ExpandString);
         }
         [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool MoveFileEx(string a, string b, int f);
         /// <summary>One step where Windows allows it, so there is never a moment without the file; the long way round while the old one is in use.</summary>

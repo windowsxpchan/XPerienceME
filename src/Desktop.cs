@@ -77,7 +77,7 @@ namespace XPerienceME
         protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.ExStyle |= Native.WS_EX_TOOLWINDOW; return p; } }
         protected override void OnLoad(EventArgs e)
         {
-            base.OnLoad(e); binFull = Shell.RecycleHasItems(); fences.Load(); Reload(); bin.Start(); web.Changed(); notes.Load();
+            base.OnLoad(e); binFull = Shell.RecycleHasItems(); fences.Load(); bin.Start(); web.Changed(); notes.Load(); loaded = true; Follow(); Reload();
             foreach (string d in new string[] { Places.DesktopDir, Places.CommonDesktop })
                 if (Directory.Exists(d))
                 {
@@ -85,9 +85,18 @@ namespace XPerienceME
                 }
         }
         void Changed(object s, FileSystemEventArgs e) { refresh.Stop(); refresh.Start(); }
+        // Everything is placed from the corner of all monitors together. That corner moves when a monitor is added or
+        // moved to the left of the main one, or above it, so everything moves along and stays on the monitor it was on.
+        bool loaded; static string OriginFile { get { return Path.Combine(Settings.Dir, "desktop-origin.txt"); } }
+        void Follow()
+        {
+            if (!loaded) return; Rectangle v = SystemInformation.VirtualScreen; string t = Util.ReadShared(OriginFile), now = -v.X + "\t" + -v.Y; if (t != null && t.Trim() == now) return; string[] f = (t ?? "").Trim().Split('\t'); int x, y;
+            try { File.WriteAllText(OriginFile, now); } catch (IOException e) { Log.Error("Desktop origin", e); return; } catch (UnauthorizedAccessException e) { Log.Error("Desktop origin", e); return; } if (f.Length != 2 || !int.TryParse(f[0], out x) || !int.TryParse(f[1], out y)) return;
+            Size by = new Size(-v.X - x, -v.Y - y); foreach (string k in new List<string>(saved.Keys)) saved[k] += by; fences.Shift(by); notes.Shift(by); WebData.Shift(by); web.Changed(); Reload(); SavePositions();
+        }
         public void Fit()
         {
-            Rectangle r = SystemInformation.VirtualScreen; Bounds = r; string wp = Wallpaper.Current, key = r + wp + (wp.Length > 0 && File.Exists(wp) ? File.GetLastWriteTime(wp).Ticks : 0) + Wallpaper.Style + SystemColors.Desktop.ToArgb() + Screen.AllScreens.Length;
+            Rectangle r = SystemInformation.VirtualScreen; Bounds = r; Follow(); string wp = Wallpaper.Current, key = r + wp + (wp.Length > 0 && File.Exists(wp) ? File.GetLastWriteTime(wp).Ticks : 0) + Wallpaper.Style + SystemColors.Desktop.ToArgb() + Screen.AllScreens.Length;
             if (key != paperKey) { paperKey = key; Bitmap old = view.Paper; view.Paper = Wallpaper.Render(r, Screen.AllScreens); if (old != null) old.Dispose(); if (web != null) web.Stale(); if (fences != null) fences.Stale(); }
         }
         public void Reload()

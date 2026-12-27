@@ -132,7 +132,7 @@ namespace XPerienceME
             Rectangle[] at = { top, new Rectangle(r.X, r.Y + cap, edge, r.Height - cap - edge), new Rectangle(r.Right - edge, r.Y + cap, edge, r.Height - cap - edge), new Rectangle(r.X, r.Bottom - edge, r.Width, edge) };
             if (!same || key != f.Key)
             {
-                f.Buttons = Buttons(f.H, kind, r, cap); f.Cap = cap; f.Edge = edge; using (Bitmap b = Paint(f, top.Size, off, zoom, style, ex)) f.L[0].Show(b, top); if (!zoom && edge > 0 && (!same || key.Split('|')[1] != Part(f.Key))) for (int i = 1; i < 4; i++) if (at[i].Width > 0 && at[i].Height > 0) using (Bitmap b = Side(at[i], i, f.H == front)) f.L[i].Show(b, at[i]); f.Key = key;
+                f.Buttons = Buttons(f.H, kind, r, cap); f.Cap = cap; f.Edge = edge; try { using (Bitmap b = Paint(f, top.Size, off, zoom, style, ex)) f.L[0].Show(b, top); if (!zoom && edge > 0 && (!same || key.Split('|')[1] != Part(f.Key))) for (int i = 1; i < 4; i++) if (at[i].Width > 0 && at[i].Height > 0) using (Bitmap b = Side(at[i], i, f.H == front)) f.L[i].Show(b, at[i]); } catch (ArgumentException e) { Log.Error("Frame of " + r.Size, e); f.Hide(); return; } f.Key = key;
             }
             else if (r != prev) for (int i = 0; i < 4; i++) Native.SetWindowPos(f.L[i].Handle, IntPtr.Zero, at[i].X, at[i].Y, 0, 0, 0x15);
             Stack(f, zoom || edge == 0 ? 1 : 4);

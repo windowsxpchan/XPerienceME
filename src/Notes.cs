@@ -46,6 +46,7 @@ namespace XPerienceME
         public void Top(StickyNote n) { if (all[all.Count - 1] != n) { all.Remove(n); all.Add(n); Dirty(); } n.BringToFront(); }
         public void Changed() { foreach (StickyNote n in all) { n.Visible = Settings.ShowNotes; n.Keep(); n.Stale(); } }
         public int Count { get { return all.Count; } }
+        public void Shift(Size by) { foreach (StickyNote n in all) n.Data.R.Location += by; Changed(); Flush(); }
         public void Dirty() { save.Stop(); save.Start(); }
         public void Flush()
         {

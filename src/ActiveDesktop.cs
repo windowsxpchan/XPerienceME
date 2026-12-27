@@ -45,6 +45,7 @@ namespace XPerienceME
             }
         }
         public void Keep() { Edit(delegate(List<WebData> l) { int i = l.FindIndex(delegate(WebData x) { return x.Id == Id; }); if (i >= 0) l[i] = this; else l.Add(this); }); }
+        public static void Shift(Size by) { Edit(delegate(List<WebData> l) { foreach (WebData d in l) d.R.Location += by; }); }
         public void Forget() { Edit(delegate(List<WebData> l) { l.RemoveAll(delegate(WebData x) { return x.Id == Id; }); }); }
     }
 

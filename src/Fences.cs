@@ -51,6 +51,7 @@ namespace XPerienceME
             string t = Util.ReadShared(File_); if (t == null) { unread = File.Exists(File_); return; } FenceData d = null;
             foreach (string l in t.Split('\n')) { string[] f = l.TrimEnd('\r').Split('\t'); if (f[0] == "F") { d = FenceData.Parse(f); if (d != null) Put(d); } else if (f[0] == "I" && f.Length == 2 && d != null) d.Items.Add(f[1]); else if (f[0] == "L" && f.Length == 2) loose.Add(f[1]); }
         }
+        public void Shift(Size by) { foreach (Fence f in all) f.Data.R.Location += by; Changed(); Flush(); }
         public void Dirty() { save.Stop(); save.Start(); }
         public void Flush()
         {

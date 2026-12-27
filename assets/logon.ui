@@ -46,11 +46,11 @@
             <element layout=borderlayout() layoutpos=left>
                 <button id=atom(power) layout=borderlayout() layoutpos=top accessible=true accRole=43 accName=rcstr(11)>
                     <element layoutpos=left content=rcbmp(107,2,255,28rp,28rp,0,0)/>
-                    <element id=atom(label) layoutpos=client margin=rect(8rp,5rp,0,0)/>
+                    <element id=atom(label) layoutpos=client contentalign=middleleft margin=rect(8rp,0,0,0)/>
                 </button>
                 <button id=atom(undock) layout=borderlayout() layoutpos=top margin=rect(0,4rp,0,0) accessible=true accRole=43 accName=rcstr(14)>
                     <element layoutpos=left content=rcbmp(108,2,255,28rp,28rp,0,0)/>
-                    <element id=atom(label) layoutpos=client margin=rect(8rp,5rp,0,0)/>
+                    <element id=atom(label) layoutpos=client contentalign=middleleft margin=rect(8rp,0,0,0)/>
                 </button>
             </element>
             <element id=atom(instruct) layoutpos=right content=rcstr(25) width=300rp/>
