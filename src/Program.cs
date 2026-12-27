@@ -12,8 +12,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("XPerienceME")]
 [assembly: AssemblyProduct("XPerienceME")]
 [assembly: AssemblyDescription("A modern, customisable shell for Windows XP")]
-[assembly: AssemblyVersion("0.3.1.0")]
-[assembly: AssemblyFileVersion("0.3.1.0")]
+[assembly: AssemblyVersion("0.4.0.0")]
+[assembly: AssemblyFileVersion("0.4.0.0")]
 
 namespace XPerienceME
 {
