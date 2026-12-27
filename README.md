@@ -1,17 +1,15 @@
-<p align="center"><img src="assets/banner.png" alt="XPerienceME: Windows XP, as if it never stopped evolving"></p>
+<p align="center"><img src="assets/banner.jpg" alt="XPerienceME: Windows XP, as if it never stopped evolving"></p>
 
 <p align="center">
-  <a href="https://github.com/windowsxpchan/XPerienceME/releases"><img alt="Release" src="https://img.shields.io/github/v/release/windowsxpchan/XPerienceME?include_prereleases&style=for-the-badge&color=2F6BFF"></a>
-  <a href="https://github.com/windowsxpchan/XPerienceME/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/windowsxpchan/XPerienceME/total?style=for-the-badge&color=7A3BFF"></a>
-  <a href="https://github.com/windowsxpchan/XPerienceME/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/windowsxpchan/XPerienceME?style=for-the-badge&color=FFC83D"></a>
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2E8B57?style=for-the-badge"></a>
+  <a href="https://github.com/windowsxpchan/XPerienceME/releases"><img alt="Download the latest release" src="docs/badges/download.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="docs/badges/license.svg"></a>
+  <img alt="Status: alpha" src="docs/badges/status.svg">
 </p>
 <p align="center">
-  <img alt="Windows XP SP3" src="https://img.shields.io/badge/Windows%20XP-SP3-1D4FB4">
-  <img alt=".NET Framework 2.0" src="https://img.shields.io/badge/.NET%20Framework-2.0-6F42C1">
-  <img alt="C# 3" src="https://img.shields.io/badge/C%23-3.0-3F9B3A">
-  <img alt="System files changed: none unless you choose to" src="https://img.shields.io/badge/system%20files%20changed-only%20if%20you%20choose-2C8BC4">
-  <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-E8772E">
+  <img alt="Windows XP SP3" src="docs/badges/windows-xp.svg">
+  <img alt=".NET Framework 2.0" src="docs/badges/dotnet.svg">
+  <img alt="C# 3" src="docs/badges/csharp.svg">
+  <img alt="System files changed: only if you choose" src="docs/badges/system-files.svg">
 </p>
 
 <p align="center">
@@ -28,30 +26,30 @@
 > [!WARNING]
 > **This is an alpha.** It is tested on a Windows XP SP3 virtual machine. Real hardware, several monitors and XP SP2 are untested, so try it in a virtual machine first.
 
-<p align="center"><img src="docs/xp-start.png" width="90%" alt="The Start menu over a file explorer window on Windows XP"></p>
+<p align="center"><img src="docs/start-menu.jpg" width="90%" alt="The Start menu over a file explorer window on Windows XP"></p>
 
 ## ✨ Highlights
 
 <table>
 <tr>
-<td width="50%"><img src="docs/peek.png" alt="Aero Peek showing one window, the rest as glass"><br><b>👀 Aero Peek</b><br>Rest on a taskbar button to preview its windows, on a preview to see that window alone, or on the end of the taskbar to see the desktop.</td>
-<td width="50%"><img src="docs/notes.png" alt="Sticky notes and their settings"><br><b>📝 Sticky notes</b><br>Right-click the desktop to add one. Choose its colour, tint, size, font and text colour.</td>
+<td width="50%" valign="top"><img src="docs/aero-peek.jpg" alt="Aero Peek showing one window, the rest as glass"><br><b>👀 Aero Peek</b><br>Rest on a taskbar button to preview its windows, on a preview to see that window alone, or on the end of the taskbar to see the desktop.</td>
+<td width="50%" valign="top"><img src="docs/sticky-notes.jpg" alt="Sticky notes and their settings"><br><b>📝 Sticky notes</b><br>Right-click the desktop to add one. Choose its colour, tint, size, font and text colour.</td>
 </tr>
 <tr>
-<td><img src="docs/dark.png" alt="Start menu in a dark theme"><br><b>🌙 Themes</b><br>13 built in, dark mode, any hex colour, and your own saved themes.</td>
-<td><img src="docs/logon.png" alt="Logon screen"><br><b>🔑 Logon and boot screens</b><br>Four styles of each, which you can turn on or off.</td>
+<td valign="top"><img src="docs/dark-theme.jpg" alt="Start menu in a dark theme"><br><b>🌙 Themes</b><br>13 built in, dark mode, any hex colour, and your own saved themes.</td>
+<td valign="top"><img src="docs/logon-screen.jpg" alt="Logon screen"><br><b>🔑 Logon and boot screens</b><br>Four styles of each, which you can turn on or off.</td>
 </tr>
 <tr>
-<td><img src="docs/widgets.png" alt="The widgets panel with weather, news, computer, calendar and photo cards"><br><b>🌦️ Widgets</b><br>Weather on the taskbar. Click it for news with pictures, calendar, photos and how busy your PC is.</td>
-<td><img src="docs/toolbars.png" alt="Taskbar toolbars, a file explorer with path buttons and the AutoPlay window"><br><b>🧰 Toolbars and AutoPlay</b><br>Address, Links and your own folders on the taskbar, and a choice of what to do with new discs and drives.</td>
+<td valign="top"><img src="docs/widgets-panel.jpg" alt="The widgets panel with weather, news, computer, calendar and photo cards"><br><b>🌦️ Widgets</b><br>Weather on the taskbar. Click it for news with pictures, calendar, photos and how busy your PC is.</td>
+<td valign="top"><img src="docs/taskbar-toolbars.jpg" alt="Taskbar toolbars, a file explorer with path buttons and the AutoPlay window"><br><b>🧰 Toolbars and AutoPlay</b><br>Address, Links and your own folders on the taskbar, and a choice of what to do with new discs and drives.</td>
 </tr>
 <tr>
-<td><img src="docs/forecast.png" alt="The forecast window with hourly temperature, chance of rain and ten days"><br><b>⛅ Full forecast</b><br>Click the weather for ten days, hour by hour. Point at the chart for the details.</td>
-<td valign="top"><b>📰 News without a browser</b><br>Click a headline to read the whole story and its pictures in its own window. Change the text size, enlarge or save pictures, and move to the next story with the arrow keys.</td>
+<td valign="top"><img src="docs/weather-forecast.jpg" alt="The forecast window with hourly temperature, chance of rain and ten days"><br><b>⛅ Full forecast</b><br>Click the weather for ten days, hour by hour. Point at the chart for the details.</td>
+<td valign="top"><img src="docs/personalise.jpg" alt="The Personalise page in Control Panel, with themes and colours"><br><b>🎛️ One Control Panel</b><br>Themes, colours, taskbar, widgets and XP's own settings in one window.</td>
 </tr>
 <tr>
-<td><img src="docs/browser.png" alt="GitHub open in the XPerienceME browser on Windows XP"><br><b>🌐 A browser for today's web</b><br>Opens in place of Internet Explorer, with tabs, private windows, downloads and your existing Favorites. Pages are shown by <a href="https://github.com/win32ss/supermium">Supermium</a>, and Setup <a href="#-the-browser">installs it for you</a>.</td>
-<td><img src="docs/task-manager.png" alt="Task Manager in a dark theme"><br><b>🛠️ Rebuilt Windows programs</b><br>Task Manager, Notepad, Sound, System Information and User Accounts. The originals stay one click away.</td>
+<td valign="top"><img src="docs/web-browser.jpg" alt="GitHub open in the XPerienceME browser on Windows XP"><br><b>🌐 A browser for today's web</b><br>Opens in place of Internet Explorer, with tabs, private windows, downloads and your existing Favorites. Pages are shown by <a href="https://github.com/win32ss/supermium">Supermium</a>, and Setup <a href="#-the-browser">installs it for you</a>.</td>
+<td valign="top"><img src="docs/task-manager.jpg" alt="Graphs in Task Manager, in a dark theme"><br><b>🛠️ Rebuilt Windows programs</b><br>Task Manager, Notepad, Sound, System Information and User Accounts. The originals stay one click away.</td>
 </tr>
 </table>
 
@@ -59,18 +57,19 @@
 
 The logo, boot screen, logon screen and XPerienceME wallpaper recolour themselves to match your theme. Your own wallpaper is never replaced.
 
-<p align="center"><img src="docs/themes.png" alt="Boot screens in four themes: Daylight, Ember, Forest and a custom hex colour"></p>
+<p align="center"><img src="docs/boot-screens.png" alt="The four boot screen styles, in Daylight blue, Forest green, a custom purple and Ember orange"></p>
 
 ### 🧱 Other programs match too
 
 Turn on one option and buttons, scroll bars, tabs, lists and folder icons follow your theme everywhere, dark mode included.
 
-<p align="center"><img src="docs/style.png" width="80%" alt="XP's own sound settings and Open window in a dark theme"></p>
+<p align="center"><img src="docs/matching-programs.jpg" width="80%" alt="WordPad and XP's own Display Properties in a dark theme"></p>
 
 ### And the rest
 
 | | |
 |---|---|
+| 📰 **News** | Click a headline to read the whole story and its pictures in its own window. Change the text size, enlarge or save pictures, and move to the next story with the arrow keys. |
 | 🪟 **Glass** | The taskbar, windows, menus and pop-ups show a blur of what is behind them, as strong as you like |
 | 🧲 **Snap** | Drag a window to an edge or corner, or press Win + arrow keys |
 | 🚀 **Start menu** | Pinned programs, recent files, instant search and your choice of places, or a classic two-column layout |
