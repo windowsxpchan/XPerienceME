@@ -13,7 +13,7 @@ namespace XPerienceME
     /// <summary>One page. The engine keeps the page itself; this holds what the window shows about it.</summary>
     internal class Tab
     {
-        public string Id, Session = "", Title = "", Url = ""; public bool Busy, Back, Forward, Full; public int World; public string Asks = ""; public string Safe = ""; public Bitmap Pic; public string PicUrl = ""; public BrowserWindow Win; public Rectangle At, X;
+        public string Id, Session = "", Title = "", Url = ""; public bool Busy, Back, Forward, Full; public int World; public string Asks = ""; public DateTime Closing; public string Safe = ""; public Bitmap Pic; public string PicUrl = ""; public BrowserWindow Win; public Rectangle At, X;
         public string Name { get { return Browser.IsStart(Url) ? "New tab" : Title.Length > 0 ? Title : Url.Length > 0 ? Url : "New tab"; } }
     }
 
@@ -43,7 +43,7 @@ namespace XPerienceME
         /// <summary>The engine stopped by itself. Offers the open pages again, leaving out private ones.</summary>
         static void Crashed()
         {
-            if (!Engine.Ready) { Finish(); return; }
+            if (!Engine.Ready || Tabs.TrueForAll(delegate(Tab t) { return DateTime.Now - t.Closing < TimeSpan.FromSeconds(20); })) { Finish(); return; } // closing the last tab ends the engine, sometimes before it has said so
             Log.Write("The browser engine ended unexpectedly"); List<string> l = new List<string>(); foreach (Tab t in Tabs) if (t.Win != null && !t.Win.Private && !IsStart(t.Url) && t.Url.Length > 0) l.Add(t.Url); bool again = Windows.Count > 0 && Msg.Confirm(Windows[0], "The browser stopped", l.Count > 0 ? "Something went wrong and the browser had to close. Open your pages again?" : "Something went wrong and the browser had to close. Open it again?", "Open again", false); if (again) try { File.WriteAllLines(Again, l.ToArray()); } catch (IOException) { again = false; } Finish(); if (again) Reopen = true;
         }
         static bool Reopen;
@@ -71,7 +71,7 @@ namespace XPerienceME
         static Tab Of(string id) { return Tabs.Find(delegate(Tab t) { return t.Id == id; }); }
         // Asked in a world of its own beside the page, so a page can neither see nor answer these questions.
         const string AskIcon = "(()=>{const l=[...document.querySelectorAll('link[rel~=\"icon\" i],link[rel=\"apple-touch-icon\" i]')].filter(x=>!/svg/i.test(x.type+x.href));return l.length?l[0].href:/^http/.test(location.protocol)?location.origin+'/favicon.ico':''})()", AskState = "document.visibilityState+(document.fullscreenElement?' full':'')";
-        static void Ask(Tab t, string js, Setter<string> f)
+        internal static void Ask(Tab t, string js, Setter<string> f)
         {
             if (t.Session.Length == 0) return; Setter<int> go = delegate(int w) { Core.Call("Runtime.evaluate", new Pack("expression", js, "contextId", w, "returnByValue", true), t.Session, delegate(Dictionary<string, object> r) { if (r == null) t.World = 0; else f(Pack.Str(Pack.Obj(r, "result"), "value")); }); }; if (t.World != 0) { go(t.World); return; }
             Core.Call("Page.createIsolatedWorld", new Pack("frameId", t.Id, "worldName", "xpme"), t.Session, delegate(Dictionary<string, object> r) { if (r != null) go(t.World = (int)Pack.Num(r, "executionContextId")); });
@@ -113,7 +113,7 @@ namespace XPerienceME
         }
         public static void Look(Tab t) { if (t.Session.Length > 0) Core.Call("Emulation.setEmulatedMedia", new Pack("features", new object[] { new Pack("name", "prefers-color-scheme", "value", Settings.DarkMode ? "dark" : "light"), new Pack("name", "forced-colors", "value", "none") }), t.Session, null); }
         /// <summary>A page's message is drawn inside the page and never gets the keyboard there, so Enter and Esc are passed on from here.</summary>
-        public static void Answer(Tab t, bool yes, string text) { if (t.Asks.Length > 0) Core.Call("Page.handleJavaScriptDialog", text == null ? new Pack("accept", yes) : new Pack("accept", yes, "promptText", text), t.Session, null); }
+        public static void Answer(Tab t, bool yes, string text) { if (yes && t.Closing != DateTime.MinValue) t.Closing = DateTime.Now; if (t.Asks.Length > 0) Core.Call("Page.handleJavaScriptDialog", text == null ? new Pack("accept", yes) : new Pack("accept", yes, "promptText", text), t.Session, null); }
         static void Trail(Tab t)
         {
             t.Win.Refresh(t); Core.Call("Page.getNavigationHistory", null, t.Session, delegate(Dictionary<string, object> r) { if (r == null) return; List<object> all = Pack.List(r, "entries"); int at = (int)Pack.Num(r, "currentIndex"), n = all.Count; if ((t.Url.Length == 0 || t.Url == "about:blank") && at >= 0 && at < n) t.Url = Pack.Str((Dictionary<string, object>)all[at], "url"); t.Back = at > 0; t.Forward = at < n - 1; if (t.Win != null) t.Win.Refresh(t); });
@@ -179,7 +179,7 @@ namespace XPerienceME
         }
         class Bar : GlassPanel { public BrowserWindow W; protected override void OnPaint(PaintEventArgs e) { Tab t = W.cur; if (t == null || !t.Busy) return; int w = Width / 4, x = (int)((W.turn / 360.0) * (Width + w)) - w; Theme.Fill(e.Graphics, Theme.Accent, new Rectangle(x, Height - 2, w, 2), 1); } }
 
-        public readonly int Number; public readonly bool Private; readonly List<Tab> tabs = new List<Tab>(); Tab cur; IntPtr frame; readonly Strip strip; readonly Bar bar = new Bar(); readonly GlassPanel host = new GlassPanel(), foot = new GlassPanel(); readonly TextField url; readonly FlatButton back, fwd, load, star, safe; readonly ToolTip tip = new ToolTip(); readonly Timer clock = new Timer(), settle = new Timer(), watch = new Timer(); int turn; bool wide, byKey, shutting, typing; Rectangle was; FormWindowState wasState;
+        public readonly int Number; public readonly bool Private; readonly List<Tab> tabs = new List<Tab>(); Tab cur; IntPtr frame; readonly Strip strip; readonly Bar bar = new Bar(); readonly GlassPanel host = new GlassPanel(), foot = new GlassPanel(); readonly TextField url; readonly FlatButton back, fwd, load, star, safe; readonly ToolTip tip = new ToolTip(); readonly Timer clock = new Timer(), settle = new Timer(), watch = new Timer(); int turn; bool wide, byKey, shutting, typing; GlassPanel seek; TextField seekBox; Label seekNo; Rectangle was; FormWindowState wasState;
         public int Count { get { return tabs.Count; } }
         public BrowserWindow(int number, bool hidden, Dictionary<string, object> b)
         {
@@ -189,47 +189,68 @@ namespace XPerienceME
             bar.W = this; bar.Height = 42; bar.Dock = DockStyle.Top; bar.Controls.AddRange(new Control[] { back, fwd, load, home, safe, url, star, favs, more }); bar.Resize += delegate { int r = bar.ClientSize.Width - 2; more.Location = new Point(r - 32, 6); favs.Location = new Point(r - 66, 6); star.Location = new Point(r - 100, 6); back.Location = new Point(2, 6); fwd.Location = new Point(36, 6); load.Location = new Point(70, 6); home.Location = new Point(104, 6); safe.Location = new Point(140, 6); url.SetBounds(174, 6, Math.Max(60, r - 104 - 174), 30); };
             url.Box.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; string s = url.Text.Trim(); if (s.Length == 0) return; typing = false; if (e.Alt) Open(Web.Address(s)); else { Go(Web.Address(s)); Front(); } } else if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; typing = false; Address(); Front(); } }; url.Box.GotFocus += delegate { if (cur != null && !typing) { url.Text = Browser.IsStart(cur.Url) ? "" : cur.Url; typing = true; } BeginInvoke(new MethodInvoker(url.Box.SelectAll)); }; url.Box.LostFocus += delegate { typing = false; Address(); }; url.Box.AutoCompleteMode = AutoCompleteMode.Suggest; url.Box.AutoCompleteSource = AutoCompleteSource.CustomSource; url.Box.AutoCompleteCustomSource = Web.Hints();
             foot.Dock = DockStyle.Bottom; foot.Height = 44; foot.Visible = false; host.Dock = DockStyle.Fill; host.Resize += delegate { Fit(); }; Controls.AddRange(new Control[] { host, bar, foot, strip }); Ui.Restyle(this); foreach (Control c in new Control[] { bar, foot, host }) c.BackColor = Theme.Back; clock.Interval = 80; clock.Tick += delegate { turn = (turn + 24) % 360; bool busy = false; foreach (Tab t in tabs) busy |= t.Busy; strip.Invalidate(); bar.Invalidate(new Rectangle(0, bar.Height - 2, bar.Width, 2)); if (!busy) clock.Stop(); }; watch.Interval = 400; watch.Tick += delegate { Browser.Core.Hush(); Hold(); if (cur != null && frame != IntPtr.Zero && WindowState != FormWindowState.Minimized) Browser.Peek(cur, false); }; watch.Start(); settle.Interval = 150; settle.Tick += delegate { settle.Stop(); Nudge(); };
-            int tries = 0; Timer find = new Timer(); find.Interval = 60; find.Tick += delegate { frame = Browser.FindFrame(b); if (frame == IntPtr.Zero && ++tries < 100) return; find.Dispose(); if (frame == IntPtr.Zero) Log.Write("Browser: the engine's window didn't appear"); else Browser.Core.Call("Browser.setWindowBounds", new Pack("windowId", Number, "bounds", new Pack("windowState", "fullscreen")), null, delegate { Adopt(); }); }; find.Start(); Show(); Native.ForceForeground(Handle);
+            int tries = 0; Timer find = new Timer(); find.Interval = 60; find.Tick += delegate { frame = Browser.FindFrame(b); if (frame == IntPtr.Zero && ++tries < 100) return; find.Dispose(); if (frame == IntPtr.Zero) Log.Write("Browser: the engine's window didn't appear"); else Adopt(); }; find.Start(); Show(); Native.ForceForeground(Handle);
         }
         FlatButton Btn(string glyph, string hint, MethodInvoker go) { FlatButton b = new FlatButton("", glyph, null); b.Quiet = true; b.Size = new Size(32, 30); b.TabStop = false; if (go != null) b.Click += delegate { if (cur != null) go(); }; if (hint.Length > 0) tip.SetToolTip(b, hint); return b; }
 
         // ---- the engine's window inside ours ----
         void Adopt()
         {
-            if (IsDisposed || !Native.IsWindow(frame)) return; int st = Native.GetWindowLong(frame, -16); Native.SetWindowLong(frame, -16, st & ~unchecked((int)0x80CF0000) | 0x40000000); SetParent(frame, host.Handle); Fit(); Native.ShowWindow(frame, 5); if (cur != null && Browser.IsStart(cur.Url)) url.Box.Focus(); else Front(); Browser.Rest(this); Timer wake = new Timer(); int n = 0; wake.Interval = 400; wake.Tick += delegate { if (++n > 3 || IsDisposed || frame == IntPtr.Zero) { wake.Dispose(); return; } Native.MoveWindow(frame, 0, 0, host.ClientSize.Width, host.ClientSize.Height - 1, true); Fit(); }; wake.Start(); // a page that loaded while the window was still outside the screen has not been drawn
+            if (IsDisposed || !Native.IsWindow(frame)) return; int st = Native.GetWindowLong(frame, -16); Native.SetWindowLong(frame, -16, st & ~unchecked((int)0x80CF0000) | 0x40000000); SetParent(frame, host.Handle); Fit(); Native.ShowWindow(frame, 5); if (cur != null && Browser.IsStart(cur.Url)) url.Box.Focus(); else Front(); Browser.Rest(this); Timer wake = new Timer(); int n = 0; wake.Interval = 400; wake.Tick += delegate { if (++n > 3 || IsDisposed || frame == IntPtr.Zero) { wake.Dispose(); return; } Fit(1); Fit(0); }; wake.Start(); // a page that loaded while the window was still outside the screen has not been drawn
         }
-        void Fit() { if (frame == IntPtr.Zero || WindowState == FormWindowState.Minimized) return; Native.MoveWindow(frame, 0, 0, host.ClientSize.Width, host.ClientSize.Height, true); }
+        void Fit() { Fit(0); }
+        [DllImport("user32")] static extern bool EnumChildWindows(IntPtr w, Native.EnumProc f, IntPtr l);
+        Padding hide = new Padding(8, 80, 8, 8);
+        /// <summary>
+        /// The engine's own tabs and address bar lie just outside the part of its window that shows. How much there is to hide
+        /// differs between windows and pop-ups, so it is measured: the pages are windows of their own inside the engine's.
+        /// </summary>
+        bool Measure()
+        {
+            Native.RECT f; Native.GetWindowRect(frame, out f); int l = int.MaxValue, t = int.MaxValue, r = int.MinValue, b = int.MinValue;
+            EnumChildWindows(frame, delegate(IntPtr h, IntPtr x) { Native.RECT c; if (Native.IsWindowVisible(h) && Native.ClassName(h) == "Chrome_RenderWidgetHostHWND" && Native.GetWindowRect(h, out c) && c.Right - c.Left > 1 && c.Bottom - c.Top > 1) { l = Math.Min(l, c.Left); t = Math.Min(t, c.Top); r = Math.Max(r, c.Right); b = Math.Max(b, c.Bottom); } return true; }, IntPtr.Zero);
+            if (l == int.MaxValue) return false; Padding n = new Padding(Math.Max(0, l - f.Left), Math.Max(0, t - f.Top), Math.Max(0, f.Right - r), Math.Max(0, f.Bottom - b)); if (n == hide || n.Vertical > 400) return false; hide = n; return true;
+        }
+        void Fit(int less)
+        {
+            if (frame == IntPtr.Zero || WindowState == FormWindowState.Minimized) return; Measure(); Native.MoveWindow(frame, -hide.Left, -hide.Top, host.ClientSize.Width + hide.Horizontal, host.ClientSize.Height + hide.Vertical - less, true);
+        }
+        /// <summary>Follows changes of the engine's own: a notice above the page, a page that fills the screen.</summary>
+        void Hold()
+        {
+            if (frame == IntPtr.Zero || WindowState == FormWindowState.Minimized || !Native.IsWindowVisible(Handle)) return; bool moved = Measure(); Native.RECT f; Native.GetWindowRect(frame, out f); Point o = host.PointToScreen(Point.Empty); if (moved || f.Left != o.X - hide.Left || f.Top != o.Y - hide.Top || f.Right - f.Left != host.ClientSize.Width + hide.Horizontal || f.Bottom - f.Top != host.ClientSize.Height + hide.Vertical) Fit(0);
+        }
         /// <summary>The engine learns where its window is on the screen only when it moves inside ours, and its menus open from there.</summary>
-        void Nudge() { if (frame == IntPtr.Zero) return; Native.SetWindowPos(frame, IntPtr.Zero, 1, 0, 0, 0, 0x15); Native.SetWindowPos(frame, IntPtr.Zero, 0, 0, 0, 0, 0x15); }
-        void Front() { if (frame != IntPtr.Zero) { host.Focus(); SetFocus(frame); } }
+        void Nudge() { if (frame == IntPtr.Zero) return; Native.SetWindowPos(frame, IntPtr.Zero, 1 - hide.Left, -hide.Top, 0, 0, 0x15); Native.SetWindowPos(frame, IntPtr.Zero, -hide.Left, -hide.Top, 0, 0, 0x15); }
+        void Front() { if (frame != IntPtr.Zero) { host.Focus(); Awake(true); SetFocus(frame); } }
+        /// <summary>Windows tells only outer windows that they are active, and the engine ignores its shortcuts until it hears so.</summary>
+        void Awake(bool on) { if (frame != IntPtr.Zero) { Native.PostMessage(frame, 0x86, new IntPtr(on ? 1 : 0), IntPtr.Zero); Native.PostMessage(frame, 6, new IntPtr(on ? 1 : 0), IntPtr.Zero); } }
         protected override void OnLocationChanged(EventArgs e) { base.OnLocationChanged(e); if (settle != null) { settle.Stop(); settle.Start(); } }
         protected override void OnResize(EventArgs e) { base.OnResize(e); if (strip != null) strip.SetBounds(6, 0, Math.Max(40, Width - 150), TitleH); if (settle != null) { settle.Stop(); settle.Start(); } }
-        static readonly int[] keys = { 2, 'T', 2, 'W', 2, 'L', 2, 'N', 6, 'N', 2, 'D', 2, 'J', 2, 'H', 2, 9, 6, 9, 0, 0x7A, 1, 'D', 0, 0x75, 0, 0x74, 2, 'R', 1, 0x24 };
+        static readonly int[] keys = { 2, 'T', 2, 'W', 2, 'L', 2, 'N', 6, 'N', 2, 'D', 2, 'J', 2, 'H', 2, 9, 6, 9, 0, 0x7A, 1, 'D', 0, 0x75, 0, 0x74, 2, 'R', 1, 0x24, 2, 'F', 2, 'P', 2, 'S', 2, 0xBB, 2, 0x6B, 2, 0xBD, 2, 0x6D, 2, '0', 2, 0x60 }; // the engine leaves out its own shortcuts while it is inside another window
         protected override void OnActivated(EventArgs e) { base.OnActivated(e); Hear(); for (int i = 0; i < keys.Length; i += 2) Native.RegisterHotKey(Handle, i, (uint)keys[i], (uint)keys[i + 1]); for (int i = 1; i < 10; i++) Native.RegisterHotKey(Handle, 100 + i, 2, (uint)('0' + i)); if (frame != IntPtr.Zero && !typing) BeginInvoke(new MethodInvoker(delegate { if (!url.Box.Focused) Front(); })); }
-        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); Loose(); }
+        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); Loose(); Awake(false); }
         public void Hear() { UnregisterHotKey(Handle, 200); UnregisterHotKey(Handle, 201); if (cur == null || cur.Asks.Length == 0 || cur.Asks == "prompt" || Form.ActiveForm != this) return; Native.RegisterHotKey(Handle, 200, 0, 0x0D); Native.RegisterHotKey(Handle, 201, 0, 0x1B); }
         void Loose() { UnregisterHotKey(Handle, 200); UnregisterHotKey(Handle, 201); for (int i = 0; i < keys.Length; i += 2) UnregisterHotKey(Handle, i); for (int i = 1; i < 10; i++) UnregisterHotKey(Handle, 100 + i); }
         protected override void WndProc(ref Message m)
         {
-            if (m.Msg == Native.WM_HOTKEY) { int k = m.WParam.ToInt32(); if (cur == null) return; if (k == 200 || k == 201) { Browser.Answer(cur, k == 200, null); return; } if (k > 100) { int n = k == 109 ? tabs.Count - 1 : k - 101; if (n < tabs.Count) Pick(tabs[n]); return; } int v = keys[k + 1], mod = keys[k], at = tabs.IndexOf(cur); switch (v) { case 'T': Open(null); break; case 'W': Shut(cur); break; case 'L': case 0x75: url.Box.Focus(); url.Box.SelectAll(); break; case 'N': Browser.NewWindow(null, mod == 6); break; case 'D': if (mod == 1) { url.Box.Focus(); url.Box.SelectAll(); } else Star(); break; case 'J': Shell.Open(this, Browser.Folder); break; case 'H': Open("chrome://history"); break; case 9: Pick(tabs[(at + (mod == 6 ? tabs.Count - 1 : 1)) % tabs.Count]); break; case 0x7A: byKey = !byKey; Wide(byKey); break; case 0x74: case 'R': Reload(cur); break; case 0x24: Go(Settings.WebHome.Length > 0 ? Web.Address(Settings.WebHome) : Browser.Start(Private)); break; } return; }
+            if (m.Msg == Native.WM_HOTKEY) { int k = m.WParam.ToInt32(); if (cur == null) return; if (k == 200 || k == 201) { Browser.Answer(cur, k == 200, null); return; } if (k > 100) { int n = k == 109 ? tabs.Count - 1 : k - 101; if (n < tabs.Count) Pick(tabs[n]); return; } int v = keys[k + 1], mod = keys[k], at = tabs.IndexOf(cur); switch (v) { case 'T': Open(null); break; case 'W': Shut(cur); break; case 'L': case 0x75: url.Box.Focus(); url.Box.SelectAll(); break; case 'N': Browser.NewWindow(null, mod == 6); break; case 'D': if (mod == 1) { url.Box.Focus(); url.Box.SelectAll(); } else Star(); break; case 'J': Shell.Open(this, Browser.Folder); break; case 'H': Open("chrome://history"); break; case 9: Pick(tabs[(at + (mod == 6 ? tabs.Count - 1 : 1)) % tabs.Count]); break; case 0x7A: byKey = !byKey; Wide(byKey); break; case 0x74: case 'R': Reload(cur); break; case 'F': Seek(); break; case 'P': Print(); break; case 'S': SavePage(); break; case 0xBB: case 0x6B: Zoom(1); break; case 0xBD: case 0x6D: Zoom(-1); break; case '0': case 0x60: Zoom(0); break; case 0x24: Go(Settings.WebHome.Length > 0 ? Web.Address(Settings.WebHome) : Browser.Start(Private)); break; } return; }
             base.WndProc(ref m);
         }
         /// <summary>Fills the whole screen for F11 and for videos.</summary>
         public void Wide(bool on)
         {
-            on = on || byKey || cur != null && cur.Full; if (on == wide) return; wide = on; if (on) { wasState = WindowState; if (wasState != FormWindowState.Normal) WindowState = FormWindowState.Normal; was = Bounds; } bar.Visible = strip.Visible = !on; if (on) foot.Visible = false; else Loads(); Padding = on ? new Padding(0) : new Padding(6, TitleH, 6, 6); TopMost = on; if (on) Bounds = Screen.FromControl(this).Bounds; else { Bounds = was; if (wasState == FormWindowState.Maximized) WindowState = wasState; } PerformLayout(); Fit(); Front();
+            on = on || byKey || cur != null && cur.Full; if (on == wide) return; wide = on; if (on) { wasState = WindowState; if (wasState != FormWindowState.Normal) WindowState = FormWindowState.Normal; was = Bounds; } bar.Visible = strip.Visible = !on; if (on) { foot.Visible = false; if (seek != null) seek.Visible = false; } else Loads(); Padding = on ? new Padding(0) : new Padding(6, TitleH, 6, 6); TopMost = on; if (on) Bounds = Screen.FromControl(this).Bounds; else { Bounds = was; if (wasState == FormWindowState.Maximized) WindowState = wasState; } PerformLayout(); Fit(); Front();
         }
         public override void OnTheme() { base.OnTheme(); if (strip == null) return; foreach (Control c in new Control[] { bar, foot, host, strip }) c.BackColor = Theme.Back; foreach (Tab t in tabs) Browser.Look(t); }
 
         // ---- tabs ----
         public void Add(Tab t) { tabs.Add(t); if (cur == null) cur = t; Refresh(t); }
         public new void Shown(Tab t) { if (cur == t || !tabs.Contains(t)) return; cur = t; typing = false; Refresh(t); if (Browser.IsStart(t.Url)) url.Box.Focus(); }
-        /// <summary>The engine's own menu can end the full screen mode that keeps its tabs and address bar hidden, so that is put back.</summary>
-        void Hold() { if (frame == IntPtr.Zero || !Native.IsWindowVisible(Handle)) return; Browser.Core.Call("Browser.getWindowBounds", new Pack("windowId", Number), null, delegate(Dictionary<string, object> r) { if (r == null || IsDisposed || frame == IntPtr.Zero || Pack.Str(Pack.Obj(r, "bounds"), "windowState") == "fullscreen") return; Browser.Core.Call("Browser.setWindowBounds", new Pack("windowId", Number, "bounds", new Pack("windowState", "fullscreen")), null, delegate { if (!IsDisposed) Fit(); }); }); }
         public void Search() { foreach (Tab t in tabs) if (t != cur) Browser.Peek(t, true); }
         public void Drop(Tab t) { int k = tabs.IndexOf(t); tabs.Remove(t); if (cur == t) { cur = tabs.Count == 0 ? null : tabs[Math.Min(k, tabs.Count - 1)]; if (cur != null) Pick(cur); } strip.Invalidate(); }
         void Pick(Tab t) { cur = t; typing = false; Browser.Core.Call("Target.activateTarget", new Pack("targetId", t.Id), null, delegate { if (cur == t && !typing) Front(); }); Refresh(t); }
-        void Shut(Tab t) { Browser.Core.Call("Page.close", null, t.Session, null); }
+        void Shut(Tab t) { t.Closing = DateTime.Now; Browser.Core.Call("Page.close", null, t.Session, null); }
         void Reload(Tab t) { Browser.Core.Call("Page.reload", null, t.Session, null); }
         void Go(string u) { if (cur == null) return; if (u.StartsWith("chrome://settings") || cur.Session.Length == 0) { Open(u); return; } Browser.Core.Call("Page.navigate", new Pack("url", u), cur.Session, null); }
         public void Open(string u)
@@ -244,11 +265,51 @@ namespace XPerienceME
         void Address() { Hear(); if (cur == null || typing) return; string u = Browser.IsStart(cur.Url) ? "" : cur.Url; if (u.StartsWith("https://")) u = u.Substring(8); if (u.EndsWith("/") && u.IndexOf('/') == u.Length - 1) u = u.Substring(0, u.Length - 1); if (url.Text != u) url.Text = u; }
         void Trust() { if (Browser.IsStart(cur.Url)) { url.Box.Focus(); return; } bool ok = cur.Safe == "secure"; string h; try { h = new Uri(cur.Url).Host; } catch (UriFormatException) { h = cur.Url; } Msg.Show(this, ok ? "Private connection" : "Not private", ok ? "Your connection to " + h + " is encrypted, so nobody on the way can read or change what you send. It doesn't mean the site itself is honest." : "What you send to " + h + " could be read or changed by others. Don't type passwords or card numbers here.", ok ? "security" : "warning"); }
         void Star() { string f = Web.Starred(cur.Url); if (Browser.IsStart(cur.Url)) return; if (f != null) { if (!Msg.Confirm(this, "Remove favorite", "Remove " + Path.GetFileNameWithoutExtension(f) + " from Favorites?", "Remove", false)) return; Web.Unstar(f); } else { string n = Prompt.Ask(this, "Add to Favorites", "Name", cur.Name, "Add"); if (string.IsNullOrEmpty(n)) return; Web.Star(n, cur.Url); } Refresh(cur); }
-        void Press(byte key, bool ctrl) { Front(); BeginInvoke(new MethodInvoker(delegate { if (ctrl) Native.keybd_event(0x11, 0, 0, IntPtr.Zero); Native.keybd_event(key, 0, 0, IntPtr.Zero); Native.keybd_event(key, 0, 2, IntPtr.Zero); if (ctrl) Native.keybd_event(0x11, 0, 2, IntPtr.Zero); })); }
+        /// <summary>The bar for finding words on the page.</summary>
+        void Seek()
+        {
+            if (seek == null)
+            {
+                seek = new GlassPanel(); seek.BackColor = Theme.Back; seek.Dock = DockStyle.Top; seek.Height = 40; seekBox = new TextField("Find on this page", "search"); seekBox.SetBounds(2, 4, 300, 30); seekNo = new Label(); seekNo.AutoSize = true; seekNo.BackColor = Color.Transparent; seekNo.ForeColor = Theme.Sub; seekNo.Location = new Point(386, 12);
+                FlatButton up = Btn("up", "Previous (Shift+Enter)", delegate { Look(true, false); }), down = Btn("down", "Next (Enter)", delegate { Look(false, false); }), shut = Btn("close", "Close (Esc)", delegate { SeekOff(); }); up.Location = new Point(308, 4); down.Location = new Point(342, 4); shut.Anchor = AnchorStyles.Top | AnchorStyles.Right; shut.Location = new Point(seek.Width - 34, 4);
+                seek.Controls.AddRange(new Control[] { seekBox, up, down, seekNo, shut }); seekBox.Box.TextChanged += delegate { Look(false, true); };
+                seekBox.Box.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Look(e.Shift, false); } else if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; SeekOff(); } };
+                Controls.Add(seek); Controls.SetChildIndex(seek, 1);
+            }
+            seek.Visible = true; seekBox.Box.Focus(); seekBox.Box.SelectAll();
+        }
+        void SeekOff() { if (seek != null) seek.Visible = false; Front(); }
+        void Look(bool back, bool fresh)
+        {
+            string q = seekBox.Text; if (q.Length == 0) { seekNo.Text = ""; return; }
+            Browser.Ask(cur, "(()=>{" + (fresh ? "const s=getSelection();if(s.rangeCount)s.collapseToStart();" : "") + "return window.find(" + Pack.Quote(q) + ",false," + (back ? "true" : "false") + ",true)?'y':'n'})()", delegate(string v) { if (!IsDisposed) seekNo.Text = v == "n" ? "Not found" : ""; });
+        }
+        void Print() { Front(); Browser.Core.Call("Runtime.evaluate", new Pack("expression", "setTimeout(()=>print(),0)"), cur.Session, null); }
+        void SavePage()
+        {
+            Tab t = cur; Browser.Core.Call("Page.captureSnapshot", new Pack("format", "mhtml"), t.Session, delegate(Dictionary<string, object> r)
+            {
+                if (IsDisposed) return; if (r == null) { Msg.Show(this, "This page can't be saved", "The browser couldn't make a copy of it.", "warning"); return; } string n = t.Title; foreach (char c in Path.GetInvalidFileNameChars()) n = n.Replace(c, ' '); if (n.Length > 80) n = n.Substring(0, 80);
+                using (SaveFileDialog d = new SaveFileDialog()) { d.Filter = "Web page with its pictures|*.mhtml"; d.DefaultExt = "mhtml"; d.FileName = n.Trim(); if (d.ShowDialog(this) != DialogResult.OK) return; try { File.WriteAllText(d.FileName, Pack.Str(r, "data"), new UTF8Encoding(false)); } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; Msg.Show(this, "The page wasn't saved", e.Message, "warning"); } }
+            });
+        }
+        /// <summary>One step larger or smaller, or back to normal. The engine zooms for Ctrl and the mouse wheel, and remembers it for the site.</summary>
+        void Zoom(int way) { Tab t = cur; if (way != 0) Wheel(way); else Normal(t, 12); }
+        [DllImport("user32")] static extern bool GetKeyboardState(byte[] k);
+        [DllImport("user32")] static extern bool SetKeyboardState(byte[] k);
+        void Wheel(int way)
+        {
+            if (frame == IntPtr.Zero) return; Front(); byte[] was = new byte[256], now; GetKeyboardState(was); now = (byte[])was.Clone(); for (int i = 0x10; i < 0x13; i++) now[i] = 0; for (int i = 0xA0; i < 0xA6; i++) now[i] = 0; now[0x11] = now[0xA2] = 0x80; Point at = host.PointToScreen(new Point(4, host.ClientSize.Height / 2)); IntPtr r;
+            SetKeyboardState(now); try { Native.SendMessageTimeout(frame, 0x20A, new IntPtr((way > 0 ? 120 : -120) << 16 | 8), new IntPtr(at.Y << 16 | at.X & 0xFFFF), 2, 500, out r); } finally { SetKeyboardState(was); }
+        }
+        void Normal(Tab t, int left)
+        {
+            Browser.Ask(t, "''+Math.round(devicePixelRatio*100)", delegate(string v) { int z; if (IsDisposed || left == 0 || t != cur || !int.TryParse(v, out z)) return; using (Graphics g = CreateGraphics()) z = (int)(z * 96 / g.DpiX); if (Math.Abs(z - 100) < 3) return; Wheel(z > 100 ? -1 : 1); Timer w = new Timer(); w.Interval = 250; w.Tick += delegate { w.Dispose(); Normal(t, left - 1); }; w.Start(); });
+        }
         void More(Control at)
         {
             ContextMenuStrip m = Ui.Menu(); ToolStripItemCollection t = m.Items; Key(t, "New tab", "add", "Ctrl+T", delegate { Open(null); }); Key(t, "New window", "open", "Ctrl+N", delegate { Browser.NewWindow(null, false); }); Key(t, "New private window", "shield", "Ctrl+Shift+N", delegate { Browser.NewWindow(null, true); }); Ui.Sep(t); Key(t, "History", "note", "Ctrl+H", delegate { Open("chrome://history"); }); Key(t, "Downloads", "save", "Ctrl+J", delegate { Shell.Open(this, Browser.Folder); }); Ui.Item(t, "Clear browsing data...", "delete", delegate { if (!Msg.Confirm(this, "Clear browsing data", "Clear the addresses XPerienceME suggests, and open the page where you choose what else to remove?", "Clear", false)) return; Web.Forget(); foreach (BrowserWindow w in Browser.Windows) w.url.Box.AutoCompleteCustomSource = Web.Hints(); Open("chrome://settings/clearBrowserData"); }); Ui.Sep(t);
-            Key(t, "Find on this page", "search", "Ctrl+F", delegate { Press((byte)'F', true); }); Key(t, "Print...", "print", "Ctrl+P", delegate { Press((byte)'P', true); }); Key(t, "Save page as...", null, "Ctrl+S", delegate { Press((byte)'S', true); }); Key(t, "Zoom in", null, "Ctrl+Plus", delegate { Press(0xBB, true); }); Key(t, "Zoom out", null, "Ctrl+Minus", delegate { Press(0xBD, true); }); Key(t, "Normal size", null, "Ctrl+0", delegate { Press((byte)'0', true); }); Key(t, "Full screen", "max", "F11", delegate { byKey = !byKey; Wide(byKey); }); Ui.Sep(t);
+            Key(t, "Find on this page", "search", "Ctrl+F", delegate { Seek(); }); Key(t, "Print...", "print", "Ctrl+P", delegate { Print(); }); Key(t, "Save page as...", null, "Ctrl+S", delegate { SavePage(); }); Key(t, "Zoom in", null, "Ctrl+Plus", delegate { Zoom(1); }); Key(t, "Zoom out", null, "Ctrl+Minus", delegate { Zoom(-1); }); Key(t, "Normal size", null, "Ctrl+0", delegate { Zoom(0); }); Key(t, "Full screen", "max", "F11", delegate { byKey = !byKey; Wide(byKey); }); Ui.Sep(t);
             Ui.Item(t, "Open in Internet Explorer", "open", delegate { WinApps.Original(this, "iexplore.exe", cur.Url); }).Enabled = cur.Url.StartsWith("http") && File.Exists(WinApps.Real("iexplore.exe") ?? ""); Ui.Item(t, "Browser settings", "gear", delegate { Shell.Tool("/control browser"); }); Ui.Item(t, "Site settings and extensions", null, delegate { Open("chrome://settings"); }); Ui.Item(t, "About", null, delegate { Msg.Show(this, "About", "Pages are shown by Supermium " + Engine.Version + ", made by win32ss from the Chromium project's open source code. The window around them is XPerienceME.", "internet"); }); m.Show(at, new Point(at.Width - m.PreferredSize.Width, at.Height + 2));
         }
         static void Key(ToolStripItemCollection t, string s, string glyph, string key, MethodInvoker go) { Ui.Item(t, s, glyph, go).ShortcutKeyDisplayString = key; }

@@ -55,7 +55,7 @@ namespace XPerienceME
         public void Start(string url)
         {
             Clear(); Directory.CreateDirectory(Profile); SECURITY s = new SECURITY(); s.cb = Marshal.SizeOf(s); s.inherit = 1; IntPtr inR, inW, outR, outW; if (!CreatePipe(out inR, out inW, ref s, 0) || !CreatePipe(out outR, out outW, ref s, 0)) throw new IOException("Windows couldn't make a pipe."); SetHandleInformation(inW, 1, 0); SetHandleInformation(outR, 1, 0);
-            ProcessStartInfo i = new ProcessStartInfo(Exe, "--disable-blink-features=AutomationControlled --remote-debugging-pipe --remote-debugging-io-pipes=" + inR + "," + outW + " --user-data-dir=\"" + Profile + "\" --load-extension=\"" + Fix() + "\" --no-first-run --no-default-browser-check --hide-crash-restore-bubble --window-position=-4000,-4000 --window-size=900,600 --process-per-site --disable-features=Translate,CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows" + (Settings.WebGpu ? "" : " --disable-gpu") + " --new-window \"" + url.Replace("\"", "%22") + "\""); i.UseShellExecute = false; i.WorkingDirectory = Home;
+            Quiet(); ProcessStartInfo i = new ProcessStartInfo(Exe, "--disable-blink-features=AutomationControlled --remote-debugging-pipe --remote-debugging-io-pipes=" + inR + "," + outW + " --user-data-dir=\"" + Profile + "\" --load-extension=\"" + Fix() + "\" --no-first-run --no-default-browser-check --hide-crash-restore-bubble --window-position=-4000,-4000 --window-size=900,600 --process-per-site --disable-features=Translate,CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows" + (Settings.WebGpu ? "" : " --disable-gpu") + " --new-window \"" + url.Replace("\"", "%22") + "\""); i.UseShellExecute = false; i.WorkingDirectory = Home;
             try { p = Process.Start(i); } finally { Native.CloseHandle(inR); Native.CloseHandle(outW); }
             to = new FileStream(new SafeFileHandle(inW, true), FileAccess.Write, 1); from = new FileStream(new SafeFileHandle(outR, true), FileAccess.Read, 1); Thread t = new Thread(Listen); t.IsBackground = true; t.Start();
         }
@@ -86,6 +86,18 @@ namespace XPerienceME
         {
             if (over || to == null) return; int id = ++last; waiting[id] = done; Pack m = new Pack("id", id, "method", method, "params", args ?? new Pack()); if (!string.IsNullOrEmpty(session)) m["sessionId"] = session;
             byte[] b = Encoding.UTF8.GetBytes(m.ToString() + "\0"); try { to.Write(b, 0, b.Length); to.Flush(); } catch (IOException) { } catch (ObjectDisposedException) { }
+        }
+        /// <summary>Our window has its own bar for downloads, so the engine's pop-up for them is switched off in its settings.</summary>
+        static void Quiet()
+        {
+            const string Off = "\"partial_view_enabled\":false", Group = "\"download_bubble\":{"; string f = Path.Combine(Path.Combine(Profile, "Default"), "Preferences"), s;
+            try
+            {
+                s = File.Exists(f) ? File.ReadAllText(f) : "{}"; if (s.Contains(Off) || !s.StartsWith("{")) return; if (s.Contains("\"partial_view_enabled\":true")) s = s.Replace("\"partial_view_enabled\":true", Off);
+                else { int at = s.IndexOf(Group); if (at >= 0) { at += Group.Length; s = s.Insert(at, Off + (s[at] == '}' ? "" : ",")); } else s = s.Insert(1, Group + Off + "}" + (s[1] == '}' ? "" : ",")); }
+                Directory.CreateDirectory(Path.GetDirectoryName(f)); File.WriteAllText(f, s, new UTF8Encoding(false));
+            }
+            catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         /// <summary>
         /// The part of Supermium that fills in for functions Windows XP lacks still shows its author's test message when one is
